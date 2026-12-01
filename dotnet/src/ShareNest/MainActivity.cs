@@ -1380,6 +1380,7 @@ namespace ShareNest
         {
             if (m_shareUrl == null) return;
             bool running = m_service != null && m_service.IsRunning;
+            string addr = ShareAddress.Resolve(m_service?.LanIpv4);
             string url = running ? ShareAddress.BuildShareUrl(m_service?.LanIpv4) : null;
             bool hasUrl = !string.IsNullOrEmpty(url);
             // Label, URL and both URL actions share ONE visibility rule, so they can

@@ -77,7 +77,7 @@ namespace ShareNest
                     HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
                 var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1),
                     DateTimeOffset.UtcNow.AddYears(2));
-                return new X509Certificate2(cert.Export(X509ContentType.Pfx));
+                return X509CertificateLoader.LoadPkcs12(cert.Export(X509ContentType.Pfx), null);
             }
         }
     }
