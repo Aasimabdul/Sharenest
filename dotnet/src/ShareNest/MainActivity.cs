@@ -40,7 +40,7 @@ namespace ShareNest
         private readonly Handler _handler = new Handler(Looper.MainLooper);
         private readonly RefreshTask _refresh = new RefreshTask();
 
-        private sealed class RefreshTask : Java.Lang.Object, IRunnable
+        private sealed class RefreshTask : Java.Lang.Object, Java.Lang.IRunnable
         {
             public MainActivity Host;
             public void Run()
