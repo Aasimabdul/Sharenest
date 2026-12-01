@@ -31,8 +31,11 @@ namespace ShareNest
                 System.IO.Directory.CreateDirectory(root);
                 var services = new ServiceCollection();
                 services.AddFtpServer(builder => builder.UseDotNetFileSystem());
-                services.AddSingleton<IMembershipProviderAsync>(
-                    new ShareNestFtpMembershipProvider(username.Trim(), password));
+                var membershipProvider = new ShareNestFtpMembershipProvider(username.Trim(), password);
+                // FubarDev's command handlers resolve IMembershipProvider from DI.
+                // Register both interfaces because the provider supports both API shapes.
+                services.AddSingleton<IMembershipProvider>(membershipProvider);
+                services.AddSingleton<IMembershipProviderAsync>(membershipProvider);
                 services.Configure<FtpServerOptions>(options =>
                 {
                     options.ServerAddress = null;
@@ -82,7 +85,7 @@ namespace ShareNest
         }
     }
 
-    internal sealed class ShareNestFtpMembershipProvider : IMembershipProviderAsync
+    internal sealed class ShareNestFtpMembershipProvider : IMembershipProvider, IMembershipProviderAsync
     {
         private readonly string _username;
         private readonly string _password;
@@ -96,6 +99,11 @@ namespace ShareNest
             string username, string password, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            return ValidateUserAsync(username, password);
+        }
+
+        public Task<MemberValidationResult> ValidateUserAsync(string username, string password)
+        {
             if (!string.Equals(username, _username, StringComparison.Ordinal)
                 || !FixedEquals(password, _password))
                 return Task.FromResult(new MemberValidationResult(MemberValidationStatus.InvalidLogin));
@@ -110,9 +118,6 @@ namespace ShareNest
 
         public Task LogOutAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
             => Task.CompletedTask;
-
-        public Task<MemberValidationResult> ValidateUserAsync(string username, string password)
-            => ValidateUserAsync(username, password, CancellationToken.None);
 
         private static bool FixedEquals(string candidate, string expected)
         {
