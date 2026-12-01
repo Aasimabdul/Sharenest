@@ -2,6 +2,8 @@ package com.sharenest.android
 
 import android.Manifest
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -20,7 +22,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -29,6 +33,8 @@ import androidx.documentfile.provider.DocumentFile
 class MainActivity : ComponentActivity() {
     private var tree by mutableStateOf<Uri?>(null)
     private var sharing by mutableStateOf(false)
+    private var darkMode by mutableStateOf(false)
+    private var ipAddress by mutableStateOf("Checking…")
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) try {
@@ -55,16 +61,29 @@ class MainActivity : ComponentActivity() {
         val preferences = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         tree = preferences.getString(KEY_TREE, null)?.let(Uri::parse)
         sharing = preferences.getBoolean(KEY_SHARING, false)
+        darkMode = preferences.getBoolean(KEY_DARK_MODE, false)
+        ipAddress = localAddress(this)
         setContent {
-            MaterialTheme {
+            val scheme = if (darkMode) darkColorScheme(primary = Color(0xFF83DDB9), secondary = Color(0xFFB5C9FF))
+                else lightColorScheme(primary = Color(0xFF176B52), secondary = Color(0xFF405D92))
+            MaterialTheme(colorScheme = scheme) {
                 Surface(Modifier.fillMaxSize()) {
                     ShareScreen(
                         tree = tree,
                         sharing = sharing,
+                        darkMode = darkMode,
+                        ipAddress = ipAddress,
+                        onDarkModeChanged = { enabled ->
+                            darkMode = enabled
+                            preferences.edit().putBoolean(KEY_DARK_MODE, enabled).apply()
+                        },
                         choose = { picker.launch(tree) },
                         start = { requestNotificationAndStart() },
-                        stop = {
-                            startService(Intent(this, ShareServerService::class.java).setAction(ShareServerService.ACTION_STOP))
+                        stop = { startService(Intent(this, ShareServerService::class.java).setAction(ShareServerService.ACTION_STOP)) },
+                        copyIp = {
+                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("ShareNest IP address", ipAddress))
+                            Toast.makeText(this, "IP address copied", Toast.LENGTH_SHORT).show()
                         }
                     )
                 }
@@ -72,11 +91,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        ipAddress = localAddress(this)
+    }
+
     override fun onStart() {
         super.onStart()
-        val filter = IntentFilter(ShareServerService.ACTION_STATUS)
-        ContextCompat.registerReceiver(this, serviceReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        sharing = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SHARING, false)
+        ContextCompat.registerReceiver(this, serviceReceiver, IntentFilter(ShareServerService.ACTION_STATUS), ContextCompat.RECEIVER_NOT_EXPORTED)
+        val preferences = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        sharing = preferences.getBoolean(KEY_SHARING, false)
+        darkMode = preferences.getBoolean(KEY_DARK_MODE, false)
     }
 
     override fun onStop() {
@@ -87,11 +112,7 @@ class MainActivity : ComponentActivity() {
     private fun requestNotificationAndStart() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            startServer()
-        }
+        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else startServer()
     }
 
     private fun startServer() {
@@ -110,15 +131,25 @@ class MainActivity : ComponentActivity() {
         private const val PREFS = "sharenest"
         private const val KEY_TREE = "tree"
         private const val KEY_SHARING = "sharing"
+        private const val KEY_DARK_MODE = "dark_mode"
     }
 }
 
 @Composable
-private fun ShareScreen(tree: Uri?, sharing: Boolean, choose: () -> Unit, start: () -> Unit, stop: () -> Unit) {
+private fun ShareScreen(
+    tree: Uri?,
+    sharing: Boolean,
+    darkMode: Boolean,
+    ipAddress: String,
+    onDarkModeChanged: (Boolean) -> Unit,
+    choose: () -> Unit,
+    start: () -> Unit,
+    stop: () -> Unit,
+    copyIp: () -> Unit
+) {
     val context = LocalContext.current
     val folder = remember(tree) { tree?.let { DocumentFile.fromTreeUri(context, it)?.name } ?: "No folder selected" }
-    val ip = remember { localAddress(context) }
-    val address = if (ip == "your-device-ip") ip else "http://$ip:8080"
+    val shareAddress = if (ipAddress == "Not connected") "Not connected to Wi-Fi" else "http://$ipAddress:8080"
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -136,7 +167,9 @@ private fun ShareScreen(tree: Uri?, sharing: Boolean, choose: () -> Unit, start:
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (sharing) "Sharing is on" else "Ready to share", style = MaterialTheme.typography.titleLarge)
                 Text(if (sharing) "Open this address on a device using the same Wi-Fi:" else "Your files stay on this device and are shared only while the server is running.")
-                if (sharing) SelectionContainer { Text(address, style = MaterialTheme.typography.titleMedium) }
+                Text("Device IP: $ipAddress", style = MaterialTheme.typography.bodyLarge)
+                if (sharing) SelectionContainer { Text(shareAddress, style = MaterialTheme.typography.titleMedium) }
+                TextButton(onClick = copyIp, enabled = ipAddress != "Not connected") { Text("Copy IP address") }
             }
         }
 
@@ -153,6 +186,20 @@ private fun ShareScreen(tree: Uri?, sharing: Boolean, choose: () -> Unit, start:
         if (sharing) Button(onClick = stop) { Text("Stop sharing") }
         else Button(onClick = start, enabled = tree != null) { Text("Start sharing") }
 
+        Card(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Dark mode", style = MaterialTheme.typography.titleMedium)
+                    Text("Use a darker ShareNest appearance", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = darkMode, onCheckedChange = onDarkModeChanged)
+            }
+        }
+
         Text(
             "Read-only access: visitors can browse and download items in this folder. Uploads and remote changes are disabled.",
             style = MaterialTheme.typography.bodyMedium
@@ -167,7 +214,7 @@ private fun ShareScreen(tree: Uri?, sharing: Boolean, choose: () -> Unit, start:
 
 private fun localAddress(context: Context): String {
     val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-    val ip = wifi?.connectionInfo?.ipAddress ?: 0
-    return if (ip == 0) "your-device-ip" else
-        listOf(ip and 255, ip shr 8 and 255, ip shr 16 and 255, ip shr 24 and 255).joinToString(".")
+    val address = wifi?.connectionInfo?.ipAddress ?: 0
+    if (address == 0) return "Not connected"
+    return listOf(address and 255, address shr 8 and 255, address shr 16 and 255, address shr 24 and 255).joinToString(".")
 }
