@@ -120,7 +120,7 @@ namespace ShareNest
             var card = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             card.SetGravity(GravityFlags.CenterVertical);
             card.SetPadding(Dp(16), Dp(8), Dp(12), Dp(8));
-            card.SetBackground(RoundedBackground(surface));
+            card.Background = RoundedBackground(surface);
             var labels = new LinearLayout(this) { Orientation = Orientation.Vertical };
             var heading = new TextView(this) { Text = title, TextSize = 17 };
             heading.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
@@ -236,17 +236,19 @@ namespace ShareNest
         {
             var body = new LinearLayout(this) { Orientation = Orientation.Vertical };
             body.SetPadding(Dp(20), Dp(8), Dp(20), Dp(8));
-            var name = new EditText(this) { Hint = "App name", Text = AppName, SingleLine = true };
+            var name = new EditText(this) { Hint = "App name", Text = AppName };
+            name.SetSingleLine(true);
             body.AddView(name);
-            var user = new EditText(this) { Hint = "FTP and SMB username", Text = SmbService.ConfiguredUsername, SingleLine = true };
+            var user = new EditText(this) { Hint = "FTP and SMB username", Text = SmbService.ConfiguredUsername };
+            user.SetSingleLine(true);
             body.AddView(user);
             var password = new EditText(this)
             {
                 Hint = "FTP and SMB password",
                 Text = SmbService.ConfiguredPassword,
-                SingleLine = true,
                 InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword
             };
+            password.SetSingleLine(true);
             body.AddView(password);
             var dark = new Android.Widget.Switch(this) { Text = "Dark theme", Checked = Preferences.GetBoolean(KeyDark, false) };
             body.AddView(dark);
