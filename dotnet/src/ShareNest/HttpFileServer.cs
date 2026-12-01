@@ -125,7 +125,14 @@ namespace ShareNest
                 }
                 catch (OperationCanceledException) { }
                 catch (IOException) { }
-                catch (Exception ex) { Android.Util.Log.Warn("ShareNest-HTTP", ex.Message); }
+                catch (Exception ex)
+                {
+#if ANDROID
+                    Android.Util.Log.Warn("ShareNest-HTTP", ex.Message);
+#else
+                    Console.Error.WriteLine(ex.Message);
+#endif
+                }
             }
         }
 
