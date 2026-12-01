@@ -3,7 +3,9 @@ package com.sharenest.android
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -11,63 +13,80 @@ import android.os.IBinder
 import androidx.documentfile.provider.DocumentFile
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.URLConnection
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class ShareServerService : Service() {
-    private var server: ReadOnlyHttpServer? = null
+    @Volatile private var server: ReadOnlyHttpServer? = null
 
     override fun onCreate() {
         super.onCreate()
-        val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "ShareNest sharing", NotificationManager.IMPORTANCE_LOW))
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "ShareNest sharing", NotificationManager.IMPORTANCE_LOW)
+            )
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopServer()
+            stopSharing()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
-        val uri = intent?.getStringExtra(EXTRA_TREE)
-        if (uri.isNullOrBlank()) {
+        val uri = intent?.getStringExtra(EXTRA_TREE)?.let(Uri::parse)
+        if (uri == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
         startForeground(NOTIFICATION_ID, notification())
-        stopServer()
-        server = ReadOnlyHttpServer(Uri.parse(uri), contentResolver).also {
-            try { it.start() } catch (_: Exception) {
-                sendBroadcast(Intent(ACTION_ERROR).setPackage(packageName))
-                stopServer()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
+        stopSharing()
+        val next = ReadOnlyHttpServer(applicationContext, uri, contentResolver)
+        server = next
+        try {
+            next.start()
+        } catch (_: Exception) {
+            stopSharing()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            sendBroadcast(Intent(ACTION_ERROR).setPackage(packageName))
+            stopSelf(startId)
         }
         return START_NOT_STICKY
     }
 
+    private fun stopSharing() {
+        server?.stop()
+        server = null
+    }
+
     private fun notification(): Notification {
+        val stopIntent = PendingIntent.getService(
+            this, 1, Intent(this, ShareServerService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0
+        )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return builder.setContentTitle("ShareNest is sharing")
             .setContentText("Read-only HTTP sharing on port 8080")
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop", android.app.PendingIntent.getService(
-                this, 1, Intent(this, ShareServerService::class.java).setAction(ACTION_STOP),
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) android.app.PendingIntent.FLAG_IMMUTABLE else 0
-            )).build())
+            .addAction(Notification.Action.Builder(null, "Stop", stopIntent).build())
             .build()
     }
 
-    private fun stopServer() { server?.stop(); server = null }
-    override fun onDestroy() { stopServer(); super.onDestroy() }
+    override fun onDestroy() {
+        stopSharing()
+        super.onDestroy()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
@@ -79,108 +98,166 @@ class ShareServerService : Service() {
     }
 }
 
-private class ReadOnlyHttpServer(private val treeUri: Uri, private val resolver: android.content.ContentResolver) {
+private class ReadOnlyHttpServer(
+    private val context: android.content.Context,
+    private val treeUri: Uri,
+    private val resolver: ContentResolver
+) {
     private val running = AtomicBoolean(false)
-    private val workers = Executors.newFixedThreadPool(4)
+    private val acceptor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val workers: ExecutorService = Executors.newFixedThreadPool(4)
     @Volatile private var socket: ServerSocket? = null
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
-        val root = DocumentFile.fromTreeUri(resolverContext(), treeUri)
-        if (root == null || !root.canRead()) { running.set(false); error("Selected folder is not readable") }
-        val bound = ServerSocket(8080, 32, java.net.InetAddress.getByName("0.0.0.0"))
+        val root = DocumentFile.fromTreeUri(context, treeUri)
+        if (root == null || !root.canRead()) {
+            running.set(false)
+            throw IllegalStateException("Selected folder is not readable")
+        }
+        val bound = ServerSocket(PORT, 32, InetAddress.getByName("0.0.0.0"))
         socket = bound
-        workers.execute {
+        acceptor.execute {
             while (running.get()) {
-                try { workers.execute { handle(bound.accept()) } }
-                catch (_: Exception) { if (running.get()) running.set(false) }
+                try {
+                    val client = bound.accept()
+                    workers.execute { handle(client) }
+                } catch (_: Exception) {
+                    if (running.get()) running.set(false)
+                }
             }
         }
     }
 
-    // DocumentFile needs only the URI and resolver for traversal; no filesystem path is constructed.
-    private fun resolverContext(): android.content.Context = appContext
-    private val appContext: android.content.Context get() = contextHolder ?: error("Context unavailable")
-    private var contextHolder: android.content.Context? = null
-
-    fun attachContext(context: android.content.Context) { contextHolder = context.applicationContext }
-
     private fun handle(client: java.net.Socket) {
-        client.use { s ->
-            s.soTimeout = 15000
-            val input = BufferedInputStream(s.getInputStream())
-            val output = BufferedOutputStream(s.getOutputStream())
+        client.use { connection ->
+            connection.soTimeout = 15_000
+            val input = BufferedInputStream(connection.getInputStream())
+            val output = BufferedOutputStream(connection.getOutputStream())
             try {
                 val requestLine = readLine(input, 8192) ?: return
                 val parts = requestLine.split(' ')
-                if (parts.size < 2 || (parts[0] != "GET" && parts[0] != "HEAD")) {
-                    respond(output, 405, "Method Not Allowed", "Only GET and HEAD are supported."); return
+                if (parts.size != 3 || (parts[0] != "GET" && parts[0] != "HEAD") || !parts[2].startsWith("HTTP/1.")) {
+                    respond(output, 400, "Bad Request", "Invalid request.")
+                    return
                 }
-                var lineCount = 0
+                var headersSize = 0
                 while (true) {
-                    val line = readLine(input, 8192) ?: break
+                    val line = readLine(input, 8192) ?: run { respond(output, 400, "Bad Request", "Invalid headers."); return }
                     if (line.isEmpty()) break
-                    lineCount += line.length
-                    if (lineCount > 16384) { respond(output, 431, "Request Header Fields Too Large", "Headers too large."); return }
+                    headersSize += line.length
+                    if (headersSize > 16_384) { respond(output, 431, "Request Header Fields Too Large", "Headers too large."); return }
                 }
-                val decoded = try { URLDecoder.decode(parts[1].substringBefore('?').replace("+", "%2B"), "UTF-8") } catch (_: Exception) { respond(output, 400, "Bad Request", "Invalid path."); return }
-                val segments = decoded.split('/').filter { it.isNotEmpty() }
-                if (segments.any { it == "." || it == ".." || it.contains('\\') || it.indexOf('\u0000') >= 0 }) {
-                    respond(output, 403, "Forbidden", "Path is outside the shared folder."); return
+                val path = try {
+                    URLDecoder.decode(parts[1].substringBefore('?').replace("+", "%2B"), "UTF-8")
+                } catch (_: Exception) {
+                    respond(output, 400, "Bad Request", "Invalid path.")
+                    return
                 }
-                var doc = DocumentFile.fromTreeUri(appContext, treeUri) ?: run { respond(output, 500, "Server Error", "Shared folder unavailable."); return }
+                val segments = path.split('/').filter { it.isNotEmpty() }
+                if (segments.any { it == "." || it == ".." || it.contains('\\') || it.contains('\u0000') }) {
+                    respond(output, 403, "Forbidden", "Path is outside the shared folder.")
+                    return
+                }
+                var document = DocumentFile.fromTreeUri(context, treeUri)
+                    ?: run { respond(output, 500, "Server Error", "Shared folder unavailable."); return }
                 for (segment in segments) {
-                    doc = doc.findFile(segment) ?: run { respond(output, 404, "Not Found", "File not found."); return }
+                    document = document.findFile(segment)
+                        ?: run { respond(output, 404, "Not Found", "File not found."); return }
                 }
-                if (doc.isDirectory) {
-                    val html = buildString {
-                        append("<!doctype html><meta charset=\"utf-8\"><title>ShareNest</title><h1>ShareNest</h1><ul>")
-                        if (segments.isNotEmpty()) append("<li><a href=\"../\">..</a></li>")
-                        doc.listFiles().sortedBy { it.name?.lowercase() }.forEach { item ->
-                            val name = item.name ?: return@forEach
-                            val href = name.toByteArray(StandardCharsets.UTF_8).joinToString("") { b -> "%%%02X".format(b.toInt() and 255) }
-                            append("<li><a href=\"").append(href).append(if (item.isDirectory) "/" else "").append("\">")
-                                .append(escapeHtml(name)).append(if (item.isDirectory) "/" else "").append("</a></li>")
-                        }
-                        append("</ul><p>Read-only local network sharing.</p>")
-                    }.toByteArray(StandardCharsets.UTF_8)
-                    output.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${html.size}\r\nConnection: close\r\n\r\n".toByteArray())
-                    if (parts[0] == "GET") output.write(html)
+                if (!document.canRead()) {
+                    respond(output, 403, "Forbidden", "This item cannot be read.")
+                    return
+                }
+                if (document.isDirectory) {
+                    val body = directoryPage(document, segments.isNotEmpty())
+                    writeHeaders(output, 200, "OK", "text/html; charset=utf-8", body.size.toLong())
+                    if (parts[0] == "GET") output.write(body)
                 } else {
-                    val length = doc.length().coerceAtLeast(0)
-                    val type = doc.type ?: java.net.URLConnection.guessContentTypeFromName(doc.name ?: "") ?: "application/octet-stream"
-                    val range = "" // Range support is planned; do not advertise partial responses in this MVP.
-                    output.write("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: $length\r\nAccept-Ranges: none\r\nConnection: close\r\n\r\n".toByteArray())
-                    if (parts[0] == "GET") resolver.openInputStream(doc.uri)?.use { stream ->
-                        val buffer = ByteArray(16 * 1024)
-                        var remaining = length
-                        while (remaining > 0) {
-                            val count = stream.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                            if (count < 0) break
-                            output.write(buffer, 0, count); remaining -= count
+                    val bodyLength = document.length().coerceAtLeast(0)
+                    val name = document.name.orEmpty().replace("\r", "").replace("\n", "")
+                    val mime = (document.type ?: URLConnection.guessContentTypeFromName(name) ?: "application/octet-stream")
+                        .replace("\r", "").replace("\n", "")
+                    writeHeaders(output, 200, "OK", mime, bodyLength)
+                    if (parts[0] == "GET") {
+                        val stream = resolver.openInputStream(document.uri)
+                            ?: run { respond(output, 404, "Not Found", "File is unavailable."); return }
+                        stream.use { source ->
+                            val buffer = ByteArray(16 * 1024)
+                            var remaining = bodyLength
+                            while (remaining > 0) {
+                                val count = source.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                remaining -= count
+                            }
                         }
                     }
                 }
                 output.flush()
-            } catch (_: Exception) { /* Client disconnects are expected; never log file contents. */ }
+            } catch (_: Exception) {
+                // Client disconnects are expected. File contents and paths are never logged.
+            }
         }
     }
 
-    private fun readLine(input: BufferedInputStream, max: Int): String? {
-        val out = java.io.ByteArrayOutputStream()
-        while (out.size() < max) {
-            val b = input.read()
-            if (b < 0) return if (out.size() == 0) null else out.toString("UTF-8")
-            if (b == 10) break
-            if (b != 13) out.write(b)
+    private fun directoryPage(directory: DocumentFile, hasParent: Boolean): ByteArray {
+        val html = buildString {
+            append("<!doctype html><html><head><meta charset=\"utf-8\"><title>ShareNest</title></head><body><h1>ShareNest</h1><ul>")
+            if (hasParent) append("<li><a href=\"../\">..</a></li>")
+            directory.listFiles().filter { it.canRead() }.sortedBy { it.name?.lowercase() }.forEach { child ->
+                val name = child.name ?: return@forEach
+                val href = encodePathSegment(name)
+                append("<li><a href=\"").append(href).append(if (child.isDirectory) "/" else "").append("\">")
+                    .append(escapeHtml(name)).append(if (child.isDirectory) "/" else "").append("</a></li>")
+            }
+            append("</ul><p>Read-only local network sharing.</p></body></html>")
         }
-        return if (out.size() >= max) null else out.toString("UTF-8")
+        return html.toByteArray(StandardCharsets.UTF_8)
     }
+
+    private fun encodePathSegment(value: String): String = value.toByteArray(StandardCharsets.UTF_8)
+        .joinToString("") { byte ->
+            val valueByte = byte.toInt() and 0xff
+            if ((valueByte in 0x41..0x5a) || (valueByte in 0x61..0x7a) || (valueByte in 0x30..0x39) || valueByte in listOf(0x2d, 0x2e, 0x5f, 0x7e)) {
+                valueByte.toChar().toString()
+            } else "%%%02X".format(valueByte)
+        }
+
+    private fun escapeHtml(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;")
+        .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
+
+    private fun writeHeaders(out: BufferedOutputStream, code: Int, reason: String, contentType: String, length: Long) {
+        out.write("HTTP/1.1 $code $reason\r\nContent-Type: $contentType\r\nContent-Length: $length\r\nConnection: close\r\n\r\n".toByteArray(StandardCharsets.US_ASCII))
+    }
+
     private fun respond(out: BufferedOutputStream, code: Int, reason: String, message: String) {
         val body = message.toByteArray(StandardCharsets.UTF_8)
-        out.write("HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
-        out.write(body); out.flush()
+        writeHeaders(out, code, reason, "text/plain; charset=utf-8", body.size.toLong())
+        out.write(body)
+        out.flush()
     }
-    private fun escapeHtml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-    fun stop() { running.set(false); try { socket?.close() } catch (_: Exception) {}; socket = null; workers.shutdownNow() }
+
+    private fun readLine(input: BufferedInputStream, max: Int): String? {
+        val line = ByteArrayOutputStream()
+        while (line.size() < max) {
+            val value = input.read()
+            if (value < 0) return if (line.size() == 0) null else line.toString("UTF-8")
+            if (value == 10) return line.toString("UTF-8")
+            if (value != 13) line.write(value)
+        }
+        return null
+    }
+
+    fun stop() {
+        if (!running.getAndSet(false)) return
+        try { socket?.close() } catch (_: Exception) { }
+        socket = null
+        acceptor.shutdownNow()
+        workers.shutdownNow()
+    }
+
+    companion object {
+        private const val PORT = 8080
+    }
 }
