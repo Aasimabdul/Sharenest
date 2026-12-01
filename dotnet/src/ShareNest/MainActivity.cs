@@ -101,9 +101,9 @@ namespace ShareNest
 
             var header = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             header.SetGravity(GravityFlags.CenterVertical);
-            var mark = new TextView(this) { Text = "S", TextSize = 18, Gravity = GravityFlags.Center };
-            mark.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
-            mark.SetTextColor(Android.Graphics.Color.White);
+            var mark = new ImageView(this) { ScaleType = ImageView.ScaleType.CenterInside };
+            mark.SetImageResource(Resource.Drawable.ic_launcher_foreground);
+            mark.SetPadding(Dp(9), Dp(9), Dp(9), Dp(9));
             mark.Background = RoundedBackground(green);
             header.AddView(mark, new LinearLayout.LayoutParams(Dp(40), Dp(40)));
 
