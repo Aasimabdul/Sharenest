@@ -77,7 +77,6 @@ namespace ShareNest
             base.OnCreate(savedInstanceState);
             _connection.Host = this;
             BuildHome(dark);
-            RequestStorageAccessIfNeeded();
         }
 
         private void BuildHome(bool dark)
@@ -151,6 +150,7 @@ namespace ShareNest
             Preferences.Edit().PutBoolean(key, enabled).Apply();
             if (enabled)
             {
+                RequestStorageAccessIfNeeded();
                 var intent = new Intent(this, typeof(SmbService));
                 if (Build.VERSION.SdkInt >= BuildVersionCodes.O) StartForegroundService(intent);
                 else StartService(intent);
@@ -170,7 +170,7 @@ namespace ShareNest
         protected override void OnResume()
         {
             base.OnResume();
-            BindService(new Intent(this, typeof(SmbService)), _connection, Bind.AutoCreate);
+            _bound = BindService(new Intent(this, typeof(SmbService)), _connection, Bind.AutoCreate);
             _refresh.Host = this;
             _handler.Post(_refresh);
         }
@@ -207,25 +207,14 @@ namespace ShareNest
             UpdateProtocolStatus(1, ftp, ip, "ftp://" + ip + ":" + FtpServerManager.Port);
             UpdateProtocolStatus(2, upnp, ip, "DLNA on local network");
             UpdateProtocolStatus(3, http, ip, "http://" + ip + ":" + HttpFileServer.Port);
-            SyncSwitch(_smb, Preferences.GetBoolean(SmbService.KeySmbEnabled, false));
-            SyncSwitch(_ftp, Preferences.GetBoolean(SmbService.KeyFtpEnabled, false));
-            SyncSwitch(_upnp, Preferences.GetBoolean(SmbService.KeyDlnaEnabled, false));
-            SyncSwitch(_http, Preferences.GetBoolean(SmbService.KeyHttpEnabled, false));
         }
 
         private void UpdateProtocolStatus(int index, bool running, string ip, string address)
         {
             if (_protocolStatus[index] == null) return;
             _protocolStatus[index].Text = running
-                ? (string.IsNullOrEmpty(ip) ? "Running" : address)
+                ? (index == 2 ? address : (string.IsNullOrEmpty(ip) ? "Running · waiting for IP" : address))
                 : "Off";
-        }
-
-        private static void SyncSwitch(Android.Widget.Switch toggle, bool value)
-        {
-            if (toggle == null || toggle.Checked == value) return;
-            toggle.CheckedChange -= null;
-            toggle.Checked = value;
         }
 
         private string AppName
