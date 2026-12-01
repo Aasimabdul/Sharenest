@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/ShareNest/FtpServerManager.cs" Link="FtpServerManager.cs" />
+    <Compile Include="../../src/ShareNest/HttpFileServer.cs" Link="HttpFileServer.cs" />
     <PackageReference Include="FubarDev.FtpServer" Version="3.1.2" />
     <PackageReference Include="FubarDev.FtpServer.FileSystem.DotNet" Version="3.1.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
