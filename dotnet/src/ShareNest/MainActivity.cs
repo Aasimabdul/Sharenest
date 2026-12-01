@@ -101,7 +101,8 @@ namespace ShareNest
 
             var header = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             header.SetGravity(GravityFlags.CenterVertical);
-            var mark = new ImageView(this) { ScaleType = ImageView.ScaleType.CenterInside };
+            var mark = new ImageView(this);
+            mark.SetScaleType(ImageView.ScaleType.CenterInside);
             mark.SetImageResource(Resource.Drawable.ic_launcher_foreground);
             mark.SetPadding(Dp(9), Dp(9), Dp(9), Dp(9));
             mark.Background = RoundedBackground(green);
