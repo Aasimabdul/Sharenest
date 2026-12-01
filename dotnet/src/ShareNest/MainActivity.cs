@@ -103,7 +103,7 @@ namespace ShareNest
             header.SetGravity(GravityFlags.CenterVertical);
             var mark = new TextView(this) { Text = "S", TextSize = 18, Gravity = GravityFlags.Center };
             mark.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
-            mark.SetTextColor(new Android.Graphics.Color(Android.Graphics.Color.White));
+            mark.SetTextColor(Android.Graphics.Color.White);
             mark.Background = RoundedBackground(green);
             header.AddView(mark, new LinearLayout.LayoutParams(Dp(40), Dp(40)));
 
@@ -152,7 +152,7 @@ namespace ShareNest
             address.SetPadding(Dp(16), Dp(14), Dp(16), Dp(14));
             address.Background = RoundedBackground(green, green);
             var wifi = new TextView(this) { Text = "⌁", TextSize = 25, Gravity = GravityFlags.Center };
-            wifi.SetTextColor(new Android.Graphics.Color(Android.Graphics.Color.White));
+            wifi.SetTextColor(Android.Graphics.Color.White);
             wifi.Background = RoundedBackground(unchecked((int)0xFF2A7A59));
             address.AddView(wifi, new LinearLayout.LayoutParams(Dp(42), Dp(42)));
             var ipLabels = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -163,11 +163,11 @@ namespace ShareNest
             ipLabels.AddView(ipCaption);
             _ip = new TextView(this) { Text = "Waiting for Wi-Fi", TextSize = 18 };
             _ip.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
-            _ip.SetTextColor(new Android.Graphics.Color(Android.Graphics.Color.White));
+            _ip.SetTextColor(Android.Graphics.Color.White);
             ipLabels.AddView(_ip);
             address.AddView(ipLabels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
             var copy = new TextView(this) { Text = "▢", TextSize = 20, Gravity = GravityFlags.Center };
-            copy.SetTextColor(new Android.Graphics.Color(Android.Graphics.Color.White));
+            copy.SetTextColor(Android.Graphics.Color.White);
             copy.Click += (s, e) =>
             {
                 var value = _service?.LanIpv4;
