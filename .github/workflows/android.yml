@@ -30,19 +30,19 @@ jobs:
         run: dotnet workload install android
       - name: Build ShareNest debug APK
         run: dotnet publish dotnet/src/ShareNest/ShareNest.csproj -f net10.0-android -r android-arm64 -c Debug -p:AndroidPackageFormat=apk -p:AndroidLinkMode=SdkOnly -o artifacts/sharenest
-      - name: Smoke test FTP authentication
+      - name: Smoke test FTP authentication and HTTP read-only browser
         run: dotnet run --project dotnet/tests/ProtocolSmoke/ProtocolSmoke.csproj
       - name: Upload ShareNest debug APK
         uses: actions/upload-artifact@v4
         with:
           name: sharenest-debug-apk
-          path: artifacts/sharenest/*.apk
+          path: artifacts/sharenest/*-Signed.apk
           if-no-files-found: error
           retention-days: 14
       - name: Report APK size
         run: |
-          find artifacts/sharenest -type f -name '*.apk' -printf '%p %s bytes\\n'
-          python3 -c 'import pathlib,sys; files=list(pathlib.Path("artifacts/sharenest").glob("*.apk")); assert files, "No APK produced"; size=sum(p.stat().st_size for p in files); print(f"Total APK size: {size / 1024 / 1024:.2f} MiB"); sys.exit(0 if size <= 20 * 1024 * 1024 else 1)'
+          find artifacts/sharenest -type f -name '*-Signed.apk' -printf '%p %s bytes\n'
+          python3 -c 'import pathlib,sys; files=list(pathlib.Path("artifacts/sharenest").glob("*-Signed.apk")); assert files, "No APK produced"; size=sum(p.stat().st_size for p in files); print(f"Total APK size: {size / 1024 / 1024:.2f} MiB"); sys.exit(0 if size <= 20 * 1024 * 1024 else 1)'
       - name: Build and test legacy Kotlin module
         run: |
           gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
