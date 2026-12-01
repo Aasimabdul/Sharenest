@@ -59,26 +59,28 @@ namespace ShareNest
 
         // ---- visual tokens ----------------------------------------------------
         // Defined once, Light theme only (dark mode is not implemented).
-        private static readonly Android.Graphics.Color CAccent =
-            new Android.Graphics.Color(unchecked((int)0xFF1A73E8));
-        private static readonly Android.Graphics.Color CSuccess =
-            new Android.Graphics.Color(unchecked((int)0xFF1E8E3E));
-        private static readonly Android.Graphics.Color CWarning =
-            new Android.Graphics.Color(unchecked((int)0xFFE37400));
-        private static readonly Android.Graphics.Color CDanger =
-            new Android.Graphics.Color(unchecked((int)0xFFD93025));
-        private static readonly Android.Graphics.Color CTextPrimary =
-            new Android.Graphics.Color(unchecked((int)0xFF1F1F1F));
-        private static readonly Android.Graphics.Color CTextSecondary =
-            new Android.Graphics.Color(unchecked((int)0xFF5F6368));
-        private static readonly Android.Graphics.Color CTextTertiary =
-            new Android.Graphics.Color(unchecked((int)0xFF80868B));
-        private static readonly Android.Graphics.Color CDivider =
-            new Android.Graphics.Color(unchecked((int)0xFFE8EAED));
-        // Log window fill — one step off the page background so the box reads as a
-        // distinct surface without looking like a card.
-        private static readonly Android.Graphics.Color CLogFill =
-            new Android.Graphics.Color(unchecked((int)0xFFF7F8FA));
+        private static Android.Graphics.Color CAccent;
+        private static Android.Graphics.Color CSuccess;
+        private static Android.Graphics.Color CWarning;
+        private static Android.Graphics.Color CDanger;
+        private static Android.Graphics.Color CTextPrimary;
+        private static Android.Graphics.Color CTextSecondary;
+        private static Android.Graphics.Color CTextTertiary;
+        private static Android.Graphics.Color CDivider;
+        private static Android.Graphics.Color CLogFill;
+
+        private static void ConfigureColors(bool dark)
+        {
+            CAccent = new Android.Graphics.Color(unchecked((int)(dark ? 0xFF83DDB9 : 0xFF1A73E8)));
+            CSuccess = new Android.Graphics.Color(unchecked((int)(dark ? 0xFF66D99A : 0xFF1E8E3E)));
+            CWarning = new Android.Graphics.Color(unchecked((int)(dark ? 0xFFFFBA66 : 0xFFE37400)));
+            CDanger = new Android.Graphics.Color(unchecked((int)(dark ? 0xFFFF8A80 : 0xFFD93025)));
+            CTextPrimary = new Android.Graphics.Color(unchecked((int)(dark ? 0xFFF0F3F1 : 0xFF1F1F1F)));
+            CTextSecondary = new Android.Graphics.Color(unchecked((int)(dark ? 0xFFB4BDB8 : 0xFF5F6368)));
+            CTextTertiary = new Android.Graphics.Color(unchecked((int)(dark ? 0xFF94A09A : 0xFF80868B)));
+            CDivider = new Android.Graphics.Color(unchecked((int)(dark ? 0xFF36423C : 0xFFE8EAED)));
+            CLogFill = new Android.Graphics.Color(unchecked((int)(dark ? 0xFF202824 : 0xFFF7F8FA)));
+        }
 
         // The log container is capped in dp, never in raw pixels (a fixed pixel
         // container would leave a large empty gap on some densities).
@@ -146,6 +148,8 @@ namespace ShareNest
         private TextView m_portError;
         private TextView m_portHint;
         private Android.Widget.Switch m_autoStartSwitch;
+        private Android.Widget.Switch m_darkModeSwitch;
+        private const string KeyDarkMode = "sharenest_dark_mode";
         private TextView m_autoStartError;
         private TextView m_connCount;
         private LinearLayout m_connList;
@@ -238,6 +242,9 @@ namespace ShareNest
 
         protected override void OnCreate(Bundle savedInstanceState)
         {
+            bool darkMode = GetSharedPreferences(SmbService.PrefName, FileCreationMode.Private).GetBoolean(KeyDarkMode, false);
+            SetTheme(darkMode ? Android.Resource.Style.ThemeMaterialNoActionBar : Android.Resource.Style.ThemeMaterialLightNoActionBar);
+            ConfigureColors(darkMode);
             base.OnCreate(savedInstanceState);
             RegisterCrashGuards();
             _connection.Host = this;
@@ -253,6 +260,7 @@ namespace ShareNest
             // A little extra top space so the title is not occluded by the status bar
             // on device (12dp -> 20dp; no window-inset work here).
             content.SetPadding(Dp(16), Dp(20), Dp(16), Dp(16));
+            content.SetBackgroundColor(new Android.Graphics.Color(unchecked((int)(darkMode ? 0xFF111714 : 0xFFFFFFFF))));
 
             // ---- HEADER: title (NOT clickable) + About on the right ---------------
             var header = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -346,6 +354,14 @@ namespace ShareNest
             // Auto-start switch row (default ON; committed by Apply only).
             m_autoStartSwitch = new Android.Widget.Switch(this) { Checked = s_autoStartCommitted };
             content.AddView(SwitchRow("Start server automatically", m_autoStartSwitch));
+            m_darkModeSwitch = new Android.Widget.Switch(this) { Checked = darkMode };
+            m_darkModeSwitch.CheckedChange += (s, e) =>
+            {
+                GetSharedPreferences(SmbService.PrefName, FileCreationMode.Private)
+                    .Edit().PutBoolean(KeyDarkMode, e.IsChecked).Apply();
+                Recreate();
+            };
+            content.AddView(SwitchRow("Dark mode", m_darkModeSwitch));
             m_autoStartError = ErrorText();
             content.AddView(m_autoStartError);
 
