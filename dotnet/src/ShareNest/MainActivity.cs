@@ -149,6 +149,12 @@ namespace ShareNest
         private TextView m_portHint;
         private Android.Widget.Switch m_autoStartSwitch;
         private Android.Widget.Switch m_darkModeSwitch;
+        private Android.Widget.Switch m_ftpSwitch;
+        private Android.Widget.Switch m_dlnaSwitch;
+        private TextView m_ftpAddressLabel;
+        private TextView m_ftpAddress;
+        private TextView m_dlnaAddressLabel;
+        private TextView m_dlnaAddress;
         private const string KeyDarkMode = "sharenest_dark_mode";
         private TextView m_autoStartError;
         private TextView m_connCount;
@@ -334,9 +340,16 @@ namespace ShareNest
             };
             m_passInput.Touch += OnPasswordFieldTouch;
             UpdatePasswordIcon();
-            content.AddView(SettingsRow("Password", m_passInput));
+            content.AddView(SettingsRow("Password (SMB and FTP)", m_passInput));
             m_passError = ErrorText();
             content.AddView(m_passError);
+            var ftpSecurityHint = new TextView(this)
+            {
+                Text = "FTP login uses this account. Standard FTP does not encrypt traffic; use trusted Wi-Fi only.",
+                TextSize = 11
+            };
+            ftpSecurityHint.SetTextColor(CWarning);
+            content.AddView(ftpSecurityHint);
 
             m_portInput = new Android.Widget.EditText(this)
             {
@@ -362,6 +375,30 @@ namespace ShareNest
                 Recreate();
             };
             content.AddView(SwitchRow("Dark mode", m_darkModeSwitch));
+            m_ftpSwitch = new Android.Widget.Switch(this)
+            {
+                Checked = SmbService.IsProtocolEnabled(SmbService.KeyFtpEnabled)
+            };
+            m_ftpSwitch.CheckedChange += (s, e) =>
+            {
+                GetSharedPreferences(SmbService.PrefName, FileCreationMode.Private).Edit()
+                    .PutBoolean(SmbService.KeyFtpEnabled, e.IsChecked).Apply();
+                m_service?.SetFtpEnabled(e.IsChecked);
+                UpdateUi();
+            };
+            content.AddView(SwitchRow("FTP file sharing", m_ftpSwitch));
+            m_dlnaSwitch = new Android.Widget.Switch(this)
+            {
+                Checked = SmbService.IsProtocolEnabled(SmbService.KeyDlnaEnabled)
+            };
+            m_dlnaSwitch.CheckedChange += (s, e) =>
+            {
+                GetSharedPreferences(SmbService.PrefName, FileCreationMode.Private).Edit()
+                    .PutBoolean(SmbService.KeyDlnaEnabled, e.IsChecked).Apply();
+                m_service?.SetDlnaEnabled(e.IsChecked);
+                UpdateUi();
+            };
+            content.AddView(SwitchRow("UPnP / DLNA media sharing", m_dlnaSwitch));
             m_autoStartError = ErrorText();
             content.AddView(m_autoStartError);
 
@@ -403,6 +440,18 @@ namespace ShareNest
             m_qrToggle.Click += OnQrToggleClicked;
             AddPairButton(urlActions, m_copyUrl, m_qrToggle);
             content.AddView(urlActions);
+
+            m_ftpAddressLabel = FieldLabel("FTP address");
+            content.AddView(m_ftpAddressLabel);
+            m_ftpAddress = new TextView(this) { TextSize = 14 };
+            m_ftpAddress.SetTextColor(CTextPrimary);
+            content.AddView(m_ftpAddress);
+
+            m_dlnaAddressLabel = FieldLabel("UPnP / DLNA media server");
+            content.AddView(m_dlnaAddressLabel);
+            m_dlnaAddress = new TextView(this) { TextSize = 14 };
+            m_dlnaAddress.SetTextColor(CTextPrimary);
+            content.AddView(m_dlnaAddress);
 
             var qrWrap = new LinearLayout(this) { Orientation = Orientation.Vertical };
             qrWrap.SetGravity(GravityFlags.CenterHorizontal);
@@ -692,6 +741,7 @@ namespace ShareNest
 
             SmbService.TrySetCredentials(user, pass);
             SmbService.ConfiguredPort = port;
+            m_service?.RefreshFtpCredentials();
             s_autoStartCommitted = m_autoStartSwitch.Checked;
             SaveAutoStart(s_autoStartCommitted);
             AppendLog("settings: applied (username=" + SmbService.ConfiguredUsername
@@ -1265,10 +1315,10 @@ namespace ShareNest
             {
                 if (running)
                 {
-                    m_status.Text = "● SMB Server Running";
+                    m_status.Text = "● ShareNest is sharing";
                     m_status.SetTextColor(CSuccess);
                     m_statusLine2.Text = hasAddr
-                        ? "Listening on " + addr + ":" + port + " · Max SMB 3.0"
+                        ? "SMB " + addr + ":" + port + " · FTP " + (m_service.IsFtpRunning ? "on" : "off") + " · DLNA " + (m_service.IsDlnaRunning ? "on" : "off")
                         : "No network address";
                     m_statusLine2.SetTextColor(hasAddr ? CTextSecondary : CWarning);
                 }
@@ -1331,6 +1381,7 @@ namespace ShareNest
         {
             if (m_shareUrl == null) return;
             bool running = m_service != null && m_service.IsRunning;
+            string addr = ShareAddress.Resolve(m_service?.LanIpv4);
             string url = running ? ShareAddress.BuildShareUrl(m_service?.LanIpv4) : null;
             bool hasUrl = !string.IsNullOrEmpty(url);
             // Label, URL and both URL actions share ONE visibility rule, so they can
@@ -1365,6 +1416,20 @@ namespace ShareNest
             {
                 m_shareUrlSig = null;
                 if (m_qrImage != null) m_qrImage.SetImageBitmap(null);
+            }
+            bool ftpRunning = running && m_service.IsFtpRunning && hasUrl;
+            if (m_ftpAddressLabel != null) m_ftpAddressLabel.Visibility = ftpRunning ? ViewStates.Visible : ViewStates.Gone;
+            if (m_ftpAddress != null)
+            {
+                m_ftpAddress.Visibility = ftpRunning ? ViewStates.Visible : ViewStates.Gone;
+                m_ftpAddress.Text = ftpRunning ? "ftp://" + addr + ":" + FtpServerManager.Port + " (sign in with the configured account)" : "";
+            }
+            bool dlnaRunning = running && m_service.IsDlnaRunning && hasUrl;
+            if (m_dlnaAddressLabel != null) m_dlnaAddressLabel.Visibility = dlnaRunning ? ViewStates.Visible : ViewStates.Gone;
+            if (m_dlnaAddress != null)
+            {
+                m_dlnaAddress.Visibility = dlnaRunning ? ViewStates.Visible : ViewStates.Gone;
+                m_dlnaAddress.Text = dlnaRunning ? "Discover ShareNest on the same Wi-Fi · " + addr + ":" + UpnpMediaServer.HttpPort : "";
             }
             UpdateQrVisibility();
         }

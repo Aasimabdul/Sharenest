@@ -198,6 +198,107 @@ namespace ShareNest
         private readonly object _lock = new object();
         private PortableSmbServer _server;
         private bool _started;
+        private UpnpMediaServer _upnpServer;
+
+        public const string KeyFtpEnabled = "protocol_ftp_enabled";
+        public const string KeyDlnaEnabled = "protocol_dlna_enabled";
+
+        public static bool IsProtocolEnabled(string key)
+        {
+            try
+            {
+                return Android.App.Application.Context.GetSharedPreferences(PrefName, FileCreationMode.Private)
+                    .GetBoolean(key, false);
+            }
+            catch { return false; }
+        }
+
+        public bool IsFtpRunning { get { return FtpServerManager.Running; } }
+        public bool IsDlnaRunning { get { return _upnpServer != null; } }
+
+        public void SetFtpEnabled(bool enabled)
+        {
+            SaveProtocolEnabled(KeyFtpEnabled, enabled);
+            if (enabled)
+            {
+                if (!IsRunning) { Start(); return; }
+                StartFtpServer();
+            }
+            else FtpServerManager.Stop();
+            UpdateNotification();
+        }
+
+        public void RefreshFtpCredentials()
+        {
+            if (!FtpServerManager.Running) return;
+            FtpServerManager.Stop();
+            if (IsProtocolEnabled(KeyFtpEnabled)) StartFtpServer();
+            UpdateNotification();
+        }
+
+        public void SetDlnaEnabled(bool enabled)
+        {
+            SaveProtocolEnabled(KeyDlnaEnabled, enabled);
+            if (enabled)
+            {
+                if (!IsRunning) { Start(); return; }
+                StartDlnaServer();
+            }
+            else StopDlnaServer();
+            UpdateNotification();
+        }
+
+        private static void SaveProtocolEnabled(string key, bool enabled)
+        {
+            try
+            {
+                Android.App.Application.Context.GetSharedPreferences(PrefName, FileCreationMode.Private)
+                    .Edit().PutBoolean(key, enabled).Apply();
+            }
+            catch { }
+        }
+
+        private void StartOptionalProtocols()
+        {
+            if (IsProtocolEnabled(KeyFtpEnabled)) StartFtpServer();
+            if (IsProtocolEnabled(KeyDlnaEnabled)) StartDlnaServer();
+        }
+
+        private void StartFtpServer()
+        {
+            try { FtpServerManager.Start(ExternalStorageRoot(), ConfiguredUsername, ConfiguredPassword); }
+            catch (Exception ex) { Android.Util.Log.Error("ShareNest-FTP", "FTP start failed: " + ex.Message); }
+        }
+
+        private void StartDlnaServer()
+        {
+            if (_upnpServer != null) return;
+            try
+            {
+                var server = new UpnpMediaServer(this, ExternalStorageRoot());
+                server.Start();
+                _upnpServer = server;
+                Android.Util.Log.Info("ShareNest-DLNA", "UPnP MediaServer started on HTTP port " + UpnpMediaServer.HttpPort);
+            }
+            catch (Exception ex)
+            {
+                try { _upnpServer?.Dispose(); } catch { }
+                _upnpServer = null;
+                Android.Util.Log.Error("ShareNest-DLNA", "UPnP start failed: " + ex.Message);
+            }
+        }
+
+        private void StopDlnaServer()
+        {
+            try { _upnpServer?.Dispose(); } catch { }
+            _upnpServer = null;
+        }
+
+        private void StopOptionalProtocols()
+        {
+            FtpServerManager.Stop();
+            StopDlnaServer();
+        }
 
         // ---- network state (owned by Service, not Activity) ----
         private ConnectivityManager _cm;
@@ -276,6 +377,7 @@ namespace ShareNest
 
         public override void OnDestroy()
         {
+            StopOptionalProtocols();
             StopNetworkMonitor();
             lock (_lock)
             {
@@ -322,6 +424,7 @@ namespace ShareNest
                     _started = false;
                 }
             }
+            StopOptionalProtocols();
             UpdateNotification();
             // Clear the platform started-state: without this a user Stop remains
             // restartable by START_STICKY.
@@ -693,6 +796,7 @@ namespace ShareNest
             // log too. Only a reachable LAN IPv4 is shown: 0.0.0.0 is never shown, and no
             // address is invented when there is none - the address is simply omitted.
             // Emitted after the lock, so the log path is never taken while _lock is held.
+            StartOptionalProtocols();
             string listeningIp = ShareAddress.Resolve(_lanIpv4);
             EmitProductLog(System.DateTime.Now.ToString("HH:mm:ss")
                 + " [APP] SMB server listening on "
@@ -822,8 +926,11 @@ namespace ShareNest
             builder.SetContentTitle("SMB Server");
             // The notification address uses the SAME source as the UI (the reachable LAN
             // IPv4), so the notification can never disagree with the SERVER block.
-            builder.SetContentText("SMB server running on "
-                + (ShareAddress.Resolve(_lanIpv4) ?? "no-network") + ":" + _configuredPort);
+            string protocols = "SMB:" + _configuredPort;
+            if (FtpServerManager.Running) protocols += " · FTP:" + FtpServerManager.Port;
+            if (_upnpServer != null) protocols += " · UPnP/DLNA";
+            builder.SetContentText("ShareNest running · " + protocols
+                + " · " + (ShareAddress.Resolve(_lanIpv4) ?? "no-network"));
             builder.SetOngoing(true);
             builder.SetContentIntent(PendingIntent.GetActivity(this, 0, new Intent(this, typeof(MainActivity)),
                 PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable));
