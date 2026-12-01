@@ -54,6 +54,7 @@ class ShareServerService : Service() {
         server = next
         try {
             next.start()
+            updateSharingState(true)
         } catch (_: Exception) {
             stopSharing()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -66,6 +67,12 @@ class ShareServerService : Service() {
     private fun stopSharing() {
         server?.stop()
         server = null
+        updateSharingState(false)
+    }
+
+    private fun updateSharingState(isSharing: Boolean) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_SHARING, isSharing).apply()
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_SHARING, isSharing))
     }
 
     private fun notification(): Notification {
@@ -92,9 +99,13 @@ class ShareServerService : Service() {
     companion object {
         const val ACTION_STOP = "com.sharenest.android.STOP"
         const val ACTION_ERROR = "com.sharenest.android.SERVER_ERROR"
+        const val ACTION_STATUS = "com.sharenest.android.SERVER_STATUS"
+        const val EXTRA_SHARING = "sharing"
         const val EXTRA_TREE = "tree_uri"
         private const val CHANNEL = "sharenest-server"
         private const val NOTIFICATION_ID = 8080
+        private const val PREFS = "sharenest"
+        private const val KEY_SHARING = "sharing"
     }
 }
 
