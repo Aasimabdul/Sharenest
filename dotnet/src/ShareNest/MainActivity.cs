@@ -36,6 +36,7 @@ namespace ShareNest
         private TextView[] _protocolStatus = new TextView[4];
         private SmbService _service;
         private bool _bound;
+        private string _pendingProtocolKey;
         private readonly Handler _handler = new Handler(Looper.MainLooper);
         private readonly RefreshTask _refresh = new RefreshTask();
 
@@ -150,7 +151,12 @@ namespace ShareNest
             Preferences.Edit().PutBoolean(key, enabled).Apply();
             if (enabled)
             {
-                RequestStorageAccessIfNeeded();
+                if (!HasStorageAccess())
+                {
+                    _pendingProtocolKey = key;
+                    RequestStorageAccessIfNeeded();
+                    return;
+                }
                 var intent = new Intent(this, typeof(SmbService));
                 if (Build.VERSION.SdkInt >= BuildVersionCodes.O) StartForegroundService(intent);
                 else StartService(intent);
@@ -276,17 +282,20 @@ namespace ShareNest
 
         private int Dp(int value) => (int)(value * Resources.DisplayMetrics.Density + 0.5f);
 
+        private bool HasStorageAccess()
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(30)) return Android.OS.Environment.IsExternalStorageManager;
+            return CheckSelfPermission(Android.Manifest.Permission.WriteExternalStorage) == Android.Content.PM.Permission.Granted;
+        }
+
         private void RequestStorageAccessIfNeeded()
         {
             try
             {
                 if (OperatingSystem.IsAndroidVersionAtLeast(30))
-                {
-                    if (!Android.OS.Environment.IsExternalStorageManager)
-                        StartActivityForResult(new Intent(Android.Provider.Settings.ActionManageAppAllFilesAccessPermission,
-                            Android.Net.Uri.Parse("package:" + PackageName)), StorageRequestCode);
-                }
-                else if (CheckSelfPermission(Android.Manifest.Permission.WriteExternalStorage) != Android.Content.PM.Permission.Granted)
+                    StartActivityForResult(new Intent(Android.Provider.Settings.ActionManageAppAllFilesAccessPermission,
+                        Android.Net.Uri.Parse("package:" + PackageName)), StorageRequestCode);
+                else
                     RequestPermissions(new[] { Android.Manifest.Permission.ReadExternalStorage, Android.Manifest.Permission.WriteExternalStorage }, StorageRequestCode);
             }
             catch { }
@@ -295,6 +304,28 @@ namespace ShareNest
         protected override void OnActivityResult(int requestCode, Result resultCode, Intent data)
         {
             base.OnActivityResult(requestCode, resultCode, data);
+            if (requestCode != StorageRequestCode || string.IsNullOrEmpty(_pendingProtocolKey)) return;
+            if (HasStorageAccess())
+            {
+                var intent = new Intent(this, typeof(SmbService));
+                if (Build.VERSION.SdkInt >= BuildVersionCodes.O) StartForegroundService(intent);
+                else StartService(intent);
+            }
+            else
+            {
+                Preferences.Edit().PutBoolean(_pendingProtocolKey, false).Apply();
+                ToggleForKey(_pendingProtocolKey).Checked = false;
+                Toast.MakeText(this, "Storage access is needed to share files.", ToastLength.Long).Show();
+            }
+            _pendingProtocolKey = null;
+        }
+
+        private Android.Widget.Switch ToggleForKey(string key)
+        {
+            if (key == SmbService.KeySmbEnabled) return _smb;
+            if (key == SmbService.KeyFtpEnabled) return _ftp;
+            if (key == SmbService.KeyDlnaEnabled) return _upnp;
+            return _http;
         }
     }
 }
