@@ -28,7 +28,7 @@ The app-name setting changes the name shown in ShareNest. The Android launcher l
 
 The .NET Android app is in `dotnet/src/ShareNest`; the earlier Kotlin app remains under `app/`. The debug APK build targets **arm64-v8a** to reduce download and install size. It does not include 32-bit or x86 Android builds.
 
-GitHub Actions builds the APK, runs an FTP authentication smoke test and the retained Kotlin build/unit tests, uploads the APK as `sharenest-debug-apk`, and reports its size against the 20 MiB target.
+GitHub Actions builds the APK, runs FTP authentication and read-only HTTP smoke tests plus the retained Kotlin build/unit tests, uploads the APK as `sharenest-debug-apk`, and reports its size against the 20 MiB target.
 
 ## Network and security notes
 
