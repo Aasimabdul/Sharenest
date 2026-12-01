@@ -741,6 +741,7 @@ namespace ShareNest
 
             SmbService.TrySetCredentials(user, pass);
             SmbService.ConfiguredPort = port;
+            m_service?.RefreshFtpCredentials();
             s_autoStartCommitted = m_autoStartSwitch.Checked;
             SaveAutoStart(s_autoStartCommitted);
             AppendLog("settings: applied (username=" + SmbService.ConfiguredUsername

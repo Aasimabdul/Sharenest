@@ -179,6 +179,12 @@ namespace ShareNest
         private string BrowseSoap(string xml, IDictionary<string, string> headers)
         {
             string action = headers.TryGetValue("SOAPACTION", out var a) ? a : "";
+            if (action.EndsWith("#GetSystemUpdateID\"", StringComparison.OrdinalIgnoreCase))
+                return SoapEnvelope("<u:GetSystemUpdateIDResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><Id>1</Id></u:GetSystemUpdateIDResponse>");
+            if (action.EndsWith("#GetSearchCapabilities\"", StringComparison.OrdinalIgnoreCase))
+                return SoapEnvelope("<u:GetSearchCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><SearchCaps></SearchCaps></u:GetSearchCapabilitiesResponse>");
+            if (action.EndsWith("#GetSortCapabilities\"", StringComparison.OrdinalIgnoreCase))
+                return SoapEnvelope("<u:GetSortCapabilitiesResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><SortCaps>dc:title</SortCaps></u:GetSortCapabilitiesResponse>");
             var doc = XDocument.Parse(xml);
             string browseFlag = Value(doc, "BrowseFlag");
             string objectId = Value(doc, "ObjectID") ?? "0";

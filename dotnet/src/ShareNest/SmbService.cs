@@ -228,6 +228,14 @@ namespace ShareNest
             UpdateNotification();
         }
 
+        public void RefreshFtpCredentials()
+        {
+            if (!FtpServerManager.Running) return;
+            FtpServerManager.Stop();
+            if (IsProtocolEnabled(KeyFtpEnabled)) StartFtpServer();
+            UpdateNotification();
+        }
+
         public void SetDlnaEnabled(bool enabled)
         {
             SaveProtocolEnabled(KeyDlnaEnabled, enabled);
