@@ -200,8 +200,10 @@ namespace ShareNest
         private bool _started;
         private UpnpMediaServer _upnpServer;
 
+        public const string KeySmbEnabled = "protocol_smb_enabled";
         public const string KeyFtpEnabled = "protocol_ftp_enabled";
         public const string KeyDlnaEnabled = "protocol_dlna_enabled";
+        public const string KeyHttpEnabled = "protocol_http_enabled";
 
         public static bool IsProtocolEnabled(string key)
         {
@@ -213,19 +215,38 @@ namespace ShareNest
             catch { return false; }
         }
 
+        public bool IsSmbRunning { get { return IsRunning; } }
         public bool IsFtpRunning { get { return FtpServerManager.Running; } }
         public bool IsDlnaRunning { get { return _upnpServer != null; } }
+        public bool IsHttpRunning { get { return HttpFileServer.Running; } }
+
+        public void SetSmbEnabled(bool enabled)
+        {
+            SaveProtocolEnabled(KeySmbEnabled, enabled);
+            if (enabled)
+            {
+                if (!IsRunning) Start();
+            }
+            else
+            {
+                lock (_lock)
+                {
+                    try { _server?.Stop(); } catch { }
+                    _server = null;
+                    _started = false;
+                }
+            }
+            UpdateNotification();
+            StopServiceIfIdle();
+        }
 
         public void SetFtpEnabled(bool enabled)
         {
             SaveProtocolEnabled(KeyFtpEnabled, enabled);
-            if (enabled)
-            {
-                if (!IsRunning) { Start(); return; }
-                StartFtpServer();
-            }
+            if (enabled) StartFtpServer();
             else FtpServerManager.Stop();
             UpdateNotification();
+            StopServiceIfIdle();
         }
 
         public void RefreshFtpCredentials()
@@ -239,13 +260,19 @@ namespace ShareNest
         public void SetDlnaEnabled(bool enabled)
         {
             SaveProtocolEnabled(KeyDlnaEnabled, enabled);
-            if (enabled)
-            {
-                if (!IsRunning) { Start(); return; }
-                StartDlnaServer();
-            }
+            if (enabled) StartDlnaServer();
             else StopDlnaServer();
             UpdateNotification();
+            StopServiceIfIdle();
+        }
+
+        public void SetHttpEnabled(bool enabled)
+        {
+            SaveProtocolEnabled(KeyHttpEnabled, enabled);
+            if (enabled) StartHttpServer();
+            else HttpFileServer.Stop();
+            UpdateNotification();
+            StopServiceIfIdle();
         }
 
         private static void SaveProtocolEnabled(string key, bool enabled)
@@ -262,6 +289,24 @@ namespace ShareNest
         {
             if (IsProtocolEnabled(KeyFtpEnabled)) StartFtpServer();
             if (IsProtocolEnabled(KeyDlnaEnabled)) StartDlnaServer();
+            if (IsProtocolEnabled(KeyHttpEnabled)) StartHttpServer();
+        }
+
+        private void StartHttpServer()
+        {
+            try { HttpFileServer.Start(ExternalStorageRoot()); }
+            catch (Exception ex) { Android.Util.Log.Error("ShareNest-HTTP", "HTTP start failed: " + ex.Message); }
+        }
+
+        private bool AnyProtocolRunning()
+        {
+            return IsRunning || FtpServerManager.Running || _upnpServer != null || HttpFileServer.Running;
+        }
+
+        private void StopServiceIfIdle()
+        {
+            if (AnyProtocolRunning()) return;
+            try { StopSelf(); } catch { }
         }
 
         private void StartFtpServer()
@@ -298,6 +343,7 @@ namespace ShareNest
         {
             FtpServerManager.Stop();
             StopDlnaServer();
+            HttpFileServer.Stop();
         }
 
         // ---- network state (owned by Service, not Activity) ----
@@ -365,12 +411,10 @@ namespace ShareNest
         //     running state; nothing else may post it (network callbacks only update it).
         public override StartCommandResult OnStartCommand(Intent intent, StartCommandFlags flags, int startId)
         {
-            // Idempotent: if the server is not already running, start it; promote to
-            // foreground with the notification.
-            if (!_started)
-            {
-                StartServer();
-            }
+            // Restore only the protocols the user enabled. An HTTP/FTP/DLNA-only run
+            // must not silently turn SMB on.
+            if (IsProtocolEnabled(KeySmbEnabled) && !IsRunning) StartServer();
+            else StartOptionalProtocols();
             UpdateNotification();
             return StartCommandResult.Sticky;
         }
@@ -923,13 +967,15 @@ namespace ShareNest
 #pragma warning disable CS0618
                 builder.SetSmallIcon(Android.Resource.Drawable.IcMenuInfoDetails);
 #pragma warning restore CS0618
-            builder.SetContentTitle("SMB Server");
+            builder.SetContentTitle("ShareNest");
             // The notification address uses the SAME source as the UI (the reachable LAN
             // IPv4), so the notification can never disagree with the SERVER block.
-            string protocols = "SMB:" + _configuredPort;
-            if (FtpServerManager.Running) protocols += " · FTP:" + FtpServerManager.Port;
-            if (_upnpServer != null) protocols += " · UPnP/DLNA";
-            builder.SetContentText("ShareNest running · " + protocols
+            string protocols = "";
+            if (IsRunning) protocols += "SMB:" + _configuredPort;
+            if (FtpServerManager.Running) protocols += (protocols.Length == 0 ? "" : " · ") + "FTP:" + FtpServerManager.Port;
+            if (_upnpServer != null) protocols += (protocols.Length == 0 ? "" : " · ") + "UPnP/DLNA";
+            if (HttpFileServer.Running) protocols += (protocols.Length == 0 ? "" : " · ") + "HTTP:" + HttpFileServer.Port;
+            builder.SetContentText("Sharing · " + protocols
                 + " · " + (ShareAddress.Resolve(_lanIpv4) ?? "no-network"));
             builder.SetOngoing(true);
             builder.SetContentIntent(PendingIntent.GetActivity(this, 0, new Intent(this, typeof(MainActivity)),
@@ -947,7 +993,7 @@ namespace ShareNest
         {
             try
             {
-                if (_started)
+                if (AnyProtocolRunning())
                 {
                     if (OperatingSystem.IsAndroidVersionAtLeast(29))
                     {

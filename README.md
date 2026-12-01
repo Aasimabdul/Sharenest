@@ -2,41 +2,41 @@
 
 **Share. Stream. Access.**
 
-ShareNest turns an Android phone into a local network file server. It works without a cloud account or external server. Enable the services you want and use the addresses shown in the app.
+ShareNest turns an Android phone into a local network file server. No cloud account or external server is required. The home screen keeps sharing controls simple: turn SMB/Samba, FTP, UPnP/DLNA, and HTTP on or off independently, see each service's live status, and check the phone's LAN IP.
 
 ## Sharing services
 
-- **SMB2/SMB3** on port **4450**, with a username and password. Some computers require the port to be entered manually.
-- **FTP** on port **2121**, using the configured ShareNest username and password. FTP transfers are not encrypted by default; use trusted Wi-Fi only. The service has explicit FTPS support for clients that request TLS, using a locally generated certificate that clients may ask you to trust.
-- **UPnP/DLNA media server**, discovered by compatible TVs and players on the same Wi-Fi. SSDP discovery uses UDP port 1900 and media streams use HTTP port 8200. It shares common audio, video, and image formats without transcoding.
-- **Dark mode**, with a saved in-app switch.
-- A persistent Android foreground service keeps sharing active while ShareNest is in the background.
+- **SMB/Samba** on port **4450**, with a username and password. Some computers require the port to be entered manually.
+- **FTP** on port **2121**, using the configured ShareNest username and password. FTP is unencrypted unless the client negotiates explicit FTPS; the local certificate may require trust.
+- **UPnP/DLNA** is discovered by compatible TVs and players on the same Wi-Fi. SSDP discovery uses UDP port 1900 and media streams use HTTP port 8200. It shares common audio, video, and image formats without transcoding.
+- **HTTP file browser** on port **8080** lists and downloads files from shared storage. It is read-only and does not accept uploads.
+- A persistent Android foreground notification stays active while any sharing service is running.
 
-SMB and FTP can create or change files in shared device storage. UPnP/DLNA is for browsing and streaming media. The app requires Android **All files access** for the current storage backend. Share only on a network you trust, use a strong password, and stop sharing when finished.
+SMB and FTP can create or change files in shared device storage. UPnP/DLNA and HTTP only browse or stream files. The app requires Android **All files access** to share the current storage root. Use a trusted local network and a strong password.
 
 ## Use it
 
-1. Install and open ShareNest.
+1. Open ShareNest and turn on any of the four service switches.
 2. Grant **All files access** when Android asks.
-3. Set a non-empty username and strong password, then tap **Apply Settings**.
-4. Connect the phone and client device to the same Wi-Fi network.
-5. Tap **Start**. Enable FTP and/or UPnP/DLNA from the settings if you want them.
-6. Use the SMB/FTP addresses displayed in the app. For DLNA, refresh the media-server list on your TV or player and select **ShareNest**.
-7. Tap **Stop** when finished.
+3. Use the LAN IP and running status shown on the home screen to connect from another device.
+4. Tap the gear to set the FTP/SMB username and password, change the name shown inside the app, or switch between light and dark themes.
+5. Turn each service off when finished.
 
-FTP uses the same credentials as SMB to keep account management in one place. If a client does not support explicit FTPS, its FTP login and file transfers are sent without encryption.
+The app-name setting changes the name shown in ShareNest. The Android launcher label remains **ShareNest**.
 
 ## Build
 
-The packaged Android app is in `dotnet/src/ShareNest`. It targets .NET 10 for Android and uses the pinned SMBLibrary source submodule at `dotnet/SMBLibrary`; FTP uses FubarDev.FtpServer.
+The .NET Android app is in `dotnet/src/ShareNest`; the earlier Kotlin app remains under `app/`. The debug APK build targets **arm64-v8a** to reduce download and install size. It does not include 32-bit or x86 Android builds.
 
-GitHub Actions builds the .NET debug APK, runs the retained Kotlin module's build and unit tests, and uploads the APK as `sharenest-debug-apk`.
+GitHub Actions builds the APK, runs FTP authentication and read-only HTTP smoke tests plus the retained Kotlin build/unit tests, uploads the APK as `sharenest-debug-apk`, and reports its size against the 20 MiB target.
 
-## Protocol notes
+## Network and security notes
 
-UPnP/DLNA exposes media files under shared device storage. It supports media browsing and byte-range HTTP streaming, with no transcoding or remote write operations. FTP and SMB are writable to match the chosen server behavior.
-
-Some Wi-Fi networks block device-to-device traffic or multicast discovery. In that case SMB/FTP may still work by IP address, while UPnP/DLNA discovery may not.
+- FTP is plaintext unless explicit FTPS is negotiated.
+- HTTP and UPnP media streams are unauthenticated and read-only on the local network.
+- SMB and FTP use the configured account and support writes.
+- Guest Wi-Fi can block device-to-device traffic or multicast discovery. UPnP/DLNA discovery may be unavailable on such networks.
+- The app opts out of Android backup for app-private settings.
 
 ## Project identity
 
@@ -45,9 +45,8 @@ Some Wi-Fi networks block device-to-device traffic or multicast discovery. In th
 - Minimum Android version: 6.0 (API 23)
 - SMB port: 4450
 - FTP port: 2121
-- UPnP/DLNA media HTTP port: 8200
-
-The earlier Kotlin/Compose implementation is retained under `app/` and continues to build in CI.
+- UPnP/DLNA: UDP 1900 and HTTP 8200
+- HTTP file browser: port 8080
 
 ## Licensing
 

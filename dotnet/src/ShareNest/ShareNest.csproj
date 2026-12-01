@@ -2,6 +2,12 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-android</TargetFramework>
+    <!-- Keep the install APK phone-sized: publish only the dominant 64-bit Android ABI.
+         32-bit and x86 devices are not included in this build. -->
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <!-- Link unused Android framework assemblies while retaining the app and SMB library
+         assemblies intact; this avoids trimming SMB reflection-driven code paths. -->
+    <AndroidLinkMode>SdkOnly</AndroidLinkMode>
     <AssemblyName>ShareNest</AssemblyName>
     <RootNamespace>ShareNest</RootNamespace>
     <OutputType>Exe</OutputType>
