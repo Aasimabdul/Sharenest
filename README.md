@@ -2,51 +2,36 @@
 
 **Share. Stream. Access.**
 
-ShareNest turns an Android phone into a simple file server for devices on the same local network. Choose a folder, start sharing, and open the address shown in the app from a browser on another device.
+ShareNest turns an Android phone into a local network file server. It now includes a .NET for Android SMB2/SMB3 server on port **4450**, with a foreground service, a configurable account, and a LAN address helper.
 
-## What it does
+## Current ShareNest app
 
-- Shares one folder selected through Android's Storage Access Framework.
-- Serves a read-only directory listing and file downloads over HTTP on port 8080.
-- Keeps sharing in a foreground service with a persistent notification and a Stop action.
-- Works over your local network without an account, cloud service, API key, or required internet connection.
-- Supports Android 8.0 (API 26) and later.
+- SMB2/SMB3 server based on SMBLibrary, using the non-privileged port 4450.
+- Username and password settings, with account authentication.
+- Start and stop controls and a persistent Android notification.
+- LAN address display and connection helpers.
+- No cloud account or external server is needed.
 
-## Use it
-
-1. Install and open ShareNest.
-2. Tap **Choose folder** and grant access to the folder you want to share.
-3. Connect both devices to the same local Wi-Fi network.
-4. Tap **Start sharing**. Allow notifications so Android can show the ongoing sharing notification.
-5. On the other device, open the HTTP address displayed in ShareNest (port 8080).
-6. Tap **Stop sharing** in the app or use Stop in the notification when finished.
-
-If the app shows `your-device-ip`, check that Wi-Fi is connected and retry. Some guest Wi-Fi networks isolate devices and prevent local sharing.
+The SMB service currently follows the upstream Android server's storage model and requires Android **All files access**. SMB clients can read and write files in shared device storage. Only use it on a trusted local network, set a strong password, and stop sharing when finished.
 
 ## Build
 
-Requirements: JDK 17, Android SDK 35, and Gradle 8.11.1.
+The ShareNest Android app is in `dotnet/src/ShareNest`. It targets .NET 10 for Android and depends on the pinned SMBLibrary source submodule at `dotnet/SMBLibrary`.
 
-```sh
-gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
-```
+GitHub Actions builds a debug APK and runs the existing Kotlin unit tests. The APK is uploaded as the `sharenest-debug-apk` workflow artifact.
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the same build and unit-test tasks for pushes to `main` and `feat/android-mvp`, and for pull requests targeting `main`. It uploads the debug APK as the `sharenest-debug-apk` workflow artifact.
+## Protocol status
 
-## Privacy and security
+SMB2/SMB3 is implemented in the .NET app. The existing Kotlin HTTP server remains read-only in the legacy module, but it is not currently packaged as part of the .NET app. FTP and UPnP/DLNA are not implemented yet and are not presented as working services.
 
-ShareNest does not upload files to a server. The HTTP server is read-only: it accepts GET and HEAD requests and does not support uploads or remote file changes. Only the folder chosen in the app is exposed.
+## Project identity
 
-HTTP traffic on a local network is not encrypted and this MVP does not require a visitor password. Share only on a network you trust, and stop the server when you are done. Avoid public or untrusted Wi-Fi.
+- App name: ShareNest
+- Application ID: `com.sharenest.android`
+- SMB port: 4450 (clients may need to enter the port manually)
+- Kotlin Compose code is retained under `app/` as the earlier implementation.
+- .NET Android SMB app source is under `dotnet/src/ShareNest/`
 
-## Current scope
+## Licensing
 
-The current MVP implements local HTTP folder browsing and file downloads. WebDAV, SMB, folder synchronization, cloud access, and authenticated sharing are not implemented.
-
-## Project
-
-- **Application ID:** `com.sharenest.android`
-- **Language and UI:** Kotlin and Jetpack Compose with Material 3
-- **Folder access:** Android Storage Access Framework
-- **Server lifecycle:** Android foreground service
-- **License:** MIT (see [LICENSE](LICENSE))
+ShareNest UI and app code retain the upstream Apache-2.0 license notice. SMBLibrary is a pinned external source dependency under LGPL-3.0-or-later; see `dotnet/src/ShareNest/NOTICE` and the submodule license.

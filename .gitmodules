@@ -1,0 +1,3 @@
+[submodule "dotnet/SMBLibrary"]
+	path = dotnet/SMBLibrary
+	url = https://github.com/TalAloni/SMBLibrary.git
