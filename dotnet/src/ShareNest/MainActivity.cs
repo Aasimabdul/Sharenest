@@ -174,7 +174,7 @@ namespace ShareNest
                 if (!string.IsNullOrEmpty(value))
                 {
                     var clipboard = (Android.Content.ClipboardManager)GetSystemService(ClipboardService);
-                    clipboard?.SetPrimaryClip(ClipData.NewPlainText("ShareNest IP", value));
+                    if (clipboard != null) clipboard.PrimaryClip = ClipData.NewPlainText("ShareNest IP", value);
                     Toast.MakeText(this, "IP address copied.", ToastLength.Short).Show();
                 }
             };
