@@ -11,18 +11,18 @@ namespace ShareNest
             if (string.IsNullOrWhiteSpace(storageRoot))
                 throw new ArgumentException("Storage root is required.", nameof(storageRoot));
 
-            string basePath = Path.GetFullPath(storageRoot);
+            string basePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(storageRoot));
             if (string.IsNullOrWhiteSpace(selectedRoot))
                 return basePath;
 
-            string selectedPath = Path.GetFullPath(selectedRoot);
+            string selectedPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(selectedRoot));
             string prefix = basePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
             StringComparison comparison = OperatingSystem.IsWindows()
                 ? StringComparison.OrdinalIgnoreCase
                 : StringComparison.Ordinal;
             if (!string.Equals(selectedPath, basePath, comparison)
-                && !selectedPath.StartsWith(prefix, comparison)
+                && !selectedPath.StartsWith(prefix, comparison))
                 throw new UnauthorizedAccessException("Choose a folder inside internal storage.");
 
             return selectedPath;
