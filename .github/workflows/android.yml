@@ -1,6 +1,7 @@
 name: ShareNest builds
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, feat/android-mvp, feat/readme-sharing-status]
   pull_request:
