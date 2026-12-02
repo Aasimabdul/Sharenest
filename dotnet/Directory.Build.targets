@@ -1,0 +1,7 @@
+<Project>
+  <!-- The upstream SMBLibrary post-build ILRepack command expects a private Windows-only
+       executable. ShareNest references Utilities.dll separately, so no merge is needed. -->
+  <Target Name="ILRepack" Condition="'$(MSBuildProjectName)' == 'SMBLibrary'">
+    <Message Importance="high" Text="Skipping optional ILRepack merge; Utilities is packaged as a separate assembly." />
+  </Target>
+</Project>

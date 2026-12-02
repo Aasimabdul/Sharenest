@@ -1,4 +1,4 @@
-name: ShareNest Android builds
+name: ShareNest builds
 
 on:
   push:
@@ -10,6 +10,40 @@ permissions:
   contents: read
 
 jobs:
+  build-desktop:
+    name: Build ${{ matrix.platform }} desktop host
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux x64
+            runner: ubuntu-latest
+            rid: linux-x64
+          - platform: Windows x64
+            runner: windows-latest
+            rid: win-x64
+    steps:
+      - name: Check out source and SMBLibrary
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify selected .NET SDK
+        run: dotnet --version
+      - name: Publish self-contained desktop host
+        run: dotnet publish dotnet/src/ShareNest.Desktop/ShareNest.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -o artifacts/${{ matrix.rid }}
+      - name: Upload desktop build
+        uses: actions/upload-artifact@v4
+        with:
+          name: sharenest-desktop-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}/
+          if-no-files-found: error
+          retention-days: 14
+
   build-dotnet-android:
     runs-on: ubuntu-latest
     steps:
@@ -26,10 +60,12 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Verify selected .NET SDK
+        run: dotnet --version
       - name: Install Android workload
         run: dotnet workload install android
       - name: Build ShareNest debug APK
-        run: dotnet publish dotnet/src/ShareNest/ShareNest.csproj -f net10.0-android -r android-arm64 -c Debug -p:AndroidPackageFormat=apk -p:AndroidLinkMode=SdkOnly -o artifacts/sharenest
+        run: dotnet publish dotnet/src/ShareNest/ShareNest.csproj -f net10.0-android36.0 -r android-arm64 -c Debug -p:AndroidPackageFormat=apk -p:AndroidLinkMode=SdkOnly -o artifacts/sharenest
       - name: Smoke test FTP authentication and HTTP read-only browser
         run: dotnet run --project dotnet/tests/ProtocolSmoke/ProtocolSmoke.csproj
       - name: Upload ShareNest debug APK

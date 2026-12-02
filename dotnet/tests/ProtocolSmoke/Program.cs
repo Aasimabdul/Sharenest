@@ -15,6 +15,9 @@ internal static class Program
         Directory.CreateDirectory(root);
         try
         {
+            TestShareRootValidation(root);
+            TestShareAddressValidation();
+            TestPathBackendConfinement(root);
             await TestFtp(root);
             await TestHttp(root);
             Console.WriteLine("FTP and HTTP protocol smoke tests passed.");
@@ -27,9 +30,40 @@ internal static class Program
         }
     }
 
+    private static void TestShareRootValidation(string root)
+    {
+        string nested = Path.Combine(root, "Shared", "Photos");
+        Require(ShareRootPath.Resolve(root, nested) == Path.GetFullPath(nested), "A valid selected folder was rejected");
+        bool rejected = false;
+        try { ShareRootPath.Resolve(root, Path.Combine(root, "..", "outside")); }
+        catch (UnauthorizedAccessException) { rejected = true; }
+        Require(rejected, "A share folder outside the storage root was accepted");
+    }
+
+    private static void TestShareAddressValidation()
+    {
+        Require(ShareAddress.IsUsableLanIpv4("192.168.43.1"), "A private hotspot IPv4 address was rejected");
+        Require(!ShareAddress.IsUsableLanIpv4("127.0.0.1"), "Loopback was exposed as the LAN address");
+        Require(!ShareAddress.IsUsableLanIpv4("169.254.5.1"), "A link-local IPv4 address was exposed as the LAN address");
+        Require(ShareAddress.IsRfc1918("192.168.43.1"), "Hotspot IPv4 was not recognized as private");
+    }
+
+    private static void TestPathBackendConfinement(string root)
+    {
+        var backend = new PathStorageBackend(root);
+        bool rejected = false;
+        try { backend.PathExists("../outside", out _); }
+        catch (UnauthorizedAccessException) { rejected = true; }
+        Require(rejected, "SMB storage backend accepted a path outside the selected share root");
+    }
+
     private static async Task TestFtp(string root)
     {
+        const string sampleName = "ftp-smoke-file.txt";
+        const string sampleContent = "ShareNest FTP download smoke test";
+        File.WriteAllText(Path.Combine(root, sampleName), sampleContent);
         FtpServerManager.Start(root, "smoke-user", "smoke-pass-42");
+        await AssertFtpReachableOnLanInterface();
         using (var client = new TcpClient())
         {
             await client.ConnectAsync("127.0.0.1", FtpServerManager.Port);
@@ -46,10 +80,67 @@ internal static class Program
                 Require((await Read(reader)).StartsWith("331", StringComparison.Ordinal), "FTP did not reset login after a rejected password");
                 await writer.WriteLineAsync("PASS smoke-pass-42");
                 Require((await Read(reader)).StartsWith("230", StringComparison.Ordinal), "FTP rejected the configured password");
+                await TestFtpDownload(reader, writer, sampleName, sampleContent);
                 await writer.WriteLineAsync("QUIT");
                 Require((await Read(reader)).StartsWith("221", StringComparison.Ordinal), "FTP did not close the session cleanly");
             }
         }
+    }
+
+    private static async Task TestFtpDownload(StreamReader controlReader, StreamWriter controlWriter, string fileName, string expectedContent)
+    {
+        await controlWriter.WriteLineAsync("EPSV");
+        string passiveReply = await Read(controlReader);
+        Require(passiveReply.StartsWith("229", StringComparison.Ordinal), "FTP did not enable passive data transfer");
+        int start = passiveReply.IndexOf("|||", StringComparison.Ordinal);
+        int end = start < 0 ? -1 : passiveReply.IndexOf('|', start + 3);
+        int dataPort = 0;
+        Require(start >= 0 && end > start + 3
+            && int.TryParse(passiveReply.Substring(start + 3, end - start - 3), out dataPort),
+            "FTP returned an invalid passive data port");
+
+        using (var dataClient = new TcpClient())
+        {
+            await dataClient.ConnectAsync("127.0.0.1", dataPort);
+            await controlWriter.WriteLineAsync("RETR " + fileName);
+            string transferReply = await Read(controlReader);
+            Require(transferReply.StartsWith("150", StringComparison.Ordinal)
+                || transferReply.StartsWith("125", StringComparison.Ordinal),
+                "FTP did not start the file download");
+            using (var dataReader = new StreamReader(dataClient.GetStream(), Encoding.UTF8))
+            {
+                Task<string> readTask = dataReader.ReadToEndAsync();
+                if (await Task.WhenAny(readTask, Task.Delay(TimeSpan.FromSeconds(10))) != readTask)
+                    throw new TimeoutException("Timed out waiting for FTP file data.");
+                Require(await readTask == expectedContent, "FTP download returned the wrong file contents");
+            }
+        }
+
+        Require((await Read(controlReader)).StartsWith("226", StringComparison.Ordinal), "FTP did not complete the file download");
+    }
+
+    private static async Task AssertFtpReachableOnLanInterface()
+    {
+        foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
+            foreach (var address in ni.GetIPProperties().UnicastAddresses)
+            {
+                if (address.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(address.Address)) continue;
+                using (var client = new TcpClient())
+                {
+                    try
+                    {
+                        await client.ConnectAsync(address.Address, FtpServerManager.Port);
+                        using (var reader = new StreamReader(client.GetStream(), Encoding.ASCII, false, 1024, true))
+                            Require((await Read(reader)).StartsWith("220", StringComparison.Ordinal), "FTP LAN interface greeting was missing");
+                        return;
+                    }
+                    catch (SocketException) { }
+                }
+            }
+        }
+        throw new InvalidOperationException("FTP did not accept a connection on any non-loopback IPv4 interface.");
     }
 
     private static async Task TestHttp(string root)

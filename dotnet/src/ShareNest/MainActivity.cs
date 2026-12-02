@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using System.Net;
 using System.Threading;
+using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
 using Android.OS;
@@ -15,6 +17,7 @@ using Android.Widget;
 [assembly: UsesPermission(Android.Manifest.Permission.ForegroundServiceDataSync)]
 [assembly: UsesPermission(Android.Manifest.Permission.PostNotifications)]
 [assembly: UsesPermission(Android.Manifest.Permission.ManageExternalStorage)]
+[assembly: UsesPermission("android.permission.ACCESS_LOCAL_NETWORK")]
 [assembly: UsesPermission(Android.Manifest.Permission.ReadExternalStorage)]
 [assembly: UsesPermission(Android.Manifest.Permission.WriteExternalStorage)]
 [assembly: Application(AllowBackup = false, Icon = "@mipmap/ic_launcher")]
@@ -27,6 +30,9 @@ namespace ShareNest
         private const string KeyName = "ui_app_name";
         private const string KeyDark = "sharenest_dark_mode";
         private const int StorageRequestCode = 1002;
+        private const int FolderRequestCode = 1003;
+        private const int LocalNetworkRequestCode = 1004;
+        private const string LocalNetworkPermission = "android.permission.ACCESS_LOCAL_NETWORK";
         private Android.Widget.Switch _smb;
         private Android.Widget.Switch _ftp;
         private Android.Widget.Switch _upnp;
@@ -38,6 +44,7 @@ namespace ShareNest
         private SmbService _service;
         private bool _bound;
         private string _pendingProtocolKey;
+        private bool _suppressToggleEvents;
         private readonly Handler _handler = new Handler(Looper.MainLooper);
         private readonly RefreshTask _refresh = new RefreshTask();
 
@@ -83,7 +90,7 @@ namespace ShareNest
 
         private void BuildHome(bool dark)
         {
-            _statusOnColor = unchecked((int)0xFF176B4A);
+            _statusOnColor = dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
             _statusOffColor = dark ? unchecked((int)0xFFB9C4BD) : unchecked((int)0xFF6E7B73);
             int background = dark ? unchecked((int)0xFF111714) : unchecked((int)0xFFF5F7F4);
             int surface = dark ? unchecked((int)0xFF1D2621) : unchecked((int)0xFFFFFFFF);
@@ -91,10 +98,12 @@ namespace ShareNest
             int muted = dark ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73);
             int green = unchecked((int)0xFF176B4A);
             int paleGreen = dark ? unchecked((int)0xFF23372D) : unchecked((int)0xFFE6F2EA);
+            int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
             page.SetPadding(Dp(24), Dp(24), Dp(24), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
+            ApplySystemBars(background, dark);
 
             var scroll = new ScrollView(this) { FillViewport = true };
             scroll.AddView(page);
@@ -104,12 +113,12 @@ namespace ShareNest
             var mark = new ImageView(this);
             mark.SetScaleType(ImageView.ScaleType.CenterInside);
             mark.SetImageResource(Resource.Drawable.ic_launcher_foreground);
-            mark.SetPadding(Dp(9), Dp(9), Dp(9), Dp(9));
-            mark.Background = RoundedBackground(green);
-            header.AddView(mark, new LinearLayout.LayoutParams(Dp(40), Dp(40)));
+            mark.SetPadding(0, 0, 0, 0);
+            mark.Background = RoundedBackground(green, 0, 12);
+            header.AddView(mark, new LinearLayout.LayoutParams(Dp(36), Dp(36)));
 
             var brand = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            brand.SetPadding(Dp(10), 0, 0, 0);
+            brand.SetPadding(Dp(8), 0, 0, 0);
             var title = new TextView(this) { Text = AppName, TextSize = 20 };
             title.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             title.SetTextColor(new Android.Graphics.Color(text));
@@ -119,19 +128,19 @@ namespace ShareNest
             brand.AddView(tagline);
             header.AddView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
-            var settings = new TextView(this) { Text = "⚙", TextSize = 22, Gravity = GravityFlags.Center };
+            var settings = new TextView(this) { Text = "⚙", TextSize = 20, Gravity = GravityFlags.Center };
             settings.SetTextColor(new Android.Graphics.Color(text));
-            settings.Background = RoundedBackground(surface, dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6));
+            settings.Background = RoundedBackground(surface, dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6), 14);
             settings.Click += (s, e) => ShowSettings();
-            header.AddView(settings, new LinearLayout.LayoutParams(Dp(42), Dp(42)));
-            page.AddView(header);
-            AddGap(page, 20);
+            header.AddView(settings, new LinearLayout.LayoutParams(Dp(40), Dp(40)));
+            page.AddView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(50)));
+            AddGap(page, 18);
 
             var active = _service != null && (_service.IsSmbRunning || _service.IsFtpRunning || _service.IsDlnaRunning || _service.IsHttpRunning);
             var badge = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             badge.SetGravity(GravityFlags.CenterVertical);
             badge.SetPadding(Dp(11), Dp(7), Dp(11), Dp(7));
-            badge.Background = RoundedBackground(active ? paleGreen : surface, active ? 0 : unchecked((int)0xFFE6EBE6));
+            badge.Background = RoundedBackground(active ? paleGreen : surface, active ? 0 : unchecked((int)0xFFE6EBE6), 14);
             var dot = new View(this);
             var dotDrawable = new Android.Graphics.Drawables.GradientDrawable();
             dotDrawable.SetShape(Android.Graphics.Drawables.ShapeType.Oval);
@@ -145,16 +154,16 @@ namespace ShareNest
             statusParams.LeftMargin = Dp(8);
             badge.AddView(statusText, statusParams);
             _overallStatus = statusText;
-            page.AddView(badge);
+            page.AddView(badge, new LinearLayout.LayoutParams(Dp(134), Dp(28)));
             AddGap(page, 18);
 
             var address = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             address.SetGravity(GravityFlags.CenterVertical);
             address.SetPadding(Dp(16), Dp(14), Dp(16), Dp(14));
-            address.Background = RoundedBackground(green, green);
+            address.Background = RoundedBackground(green, green, 20);
             var wifi = new TextView(this) { Text = "⌁", TextSize = 25, Gravity = GravityFlags.Center };
             wifi.SetTextColor(Android.Graphics.Color.White);
-            wifi.Background = RoundedBackground(unchecked((int)0xFF2A7A59));
+            wifi.Background = RoundedBackground(unchecked((int)0xFF2A7A59), 0, 14);
             address.AddView(wifi, new LinearLayout.LayoutParams(Dp(42), Dp(42)));
             var ipLabels = new LinearLayout(this) { Orientation = Orientation.Vertical };
             ipLabels.SetPadding(Dp(12), 0, 0, 0);
@@ -180,7 +189,7 @@ namespace ShareNest
                 }
             };
             address.AddView(copy, new LinearLayout.LayoutParams(Dp(28), Dp(42)));
-            page.AddView(address);
+            page.AddView(address, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(90)));
             AddGap(page, 20);
 
             var sectionTitle = new TextView(this) { Text = "Sharing services", TextSize = 16 };
@@ -192,26 +201,50 @@ namespace ShareNest
             page.AddView(sectionHint);
             AddGap(page, 12);
 
-            AddProtocolRow(page, surface, text, muted, "SMB / Samba", SmbService.KeySmbEnabled, "S", 0);
-            AddProtocolRow(page, surface, text, muted, "FTP", SmbService.KeyFtpEnabled, "F", 1);
-            AddProtocolRow(page, surface, text, muted, "UPnP / DLNA", SmbService.KeyDlnaEnabled, "U", 2);
-            AddProtocolRow(page, surface, text, muted, "HTTP", SmbService.KeyHttpEnabled, "H", 3);
+            AddProtocolRow(page, surface, text, muted, border, "SMB / Samba", SmbService.KeySmbEnabled, "S", 0, dark);
+            AddProtocolRow(page, surface, text, muted, border, "FTP", SmbService.KeyFtpEnabled, "F", 1, dark);
+            AddProtocolRow(page, surface, text, muted, border, "UPnP / DLNA", SmbService.KeyDlnaEnabled, "U", 2, dark);
+            AddProtocolRow(page, surface, text, muted, border, "HTTP", SmbService.KeyHttpEnabled, "H", 3, dark);
 
             SetContentView(scroll);
             RefreshUi();
         }
 
-        private void AddProtocolRow(LinearLayout parent, int surface, int textColor, int mutedColor, string title, string key, string iconText, int index)
+        private void StyleSwitch(Android.Widget.Switch toggle, bool dark)
+        {
+            int accent = dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
+            int inactiveTrack = dark ? unchecked((int)0xFF39453E) : unchecked((int)0xFFE6EBE6);
+            int inactiveThumb = dark ? unchecked((int)0xFFCAD3CC) : unchecked((int)0xFFFFFFFF);
+            int[][] states = new int[][]
+            {
+                new int[] { Android.Resource.Attribute.StateChecked },
+                new int[0]
+            };
+            toggle.ThumbTintList = new Android.Content.Res.ColorStateList(states, new Android.Graphics.Color[]
+            {
+                Android.Graphics.Color.White,
+                new Android.Graphics.Color(inactiveThumb)
+            });
+            toggle.TrackTintList = new Android.Content.Res.ColorStateList(states, new Android.Graphics.Color[]
+            {
+                new Android.Graphics.Color(accent),
+                new Android.Graphics.Color(inactiveTrack)
+            });
+            toggle.SetPadding(0, 0, 0, 0);
+        }
+
+        private void AddProtocolRow(LinearLayout parent, int surface, int textColor, int mutedColor, int border, string title, string key, string iconText, int index, bool dark)
         {
             var card = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             card.SetGravity(GravityFlags.CenterVertical);
             card.SetPadding(Dp(12), Dp(12), Dp(12), Dp(12));
-            card.Background = RoundedBackground(surface, unchecked((int)0xFFE6EBE6));
+            card.Background = RoundedBackground(surface, border);
 
             var icon = new TextView(this) { Text = iconText, TextSize = 16, Gravity = GravityFlags.Center };
             icon.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
-            icon.SetTextColor(new Android.Graphics.Color(unchecked((int)0xFF176B4A)));
-            icon.Background = RoundedBackground(unchecked((int)0xFFF0F5F1));
+            int accent = dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
+            icon.SetTextColor(new Android.Graphics.Color(accent));
+            icon.Background = RoundedBackground(dark ? unchecked((int)0xFF23372D) : unchecked((int)0xFFF0F5F1), 0, 13);
             card.AddView(icon, new LinearLayout.LayoutParams(Dp(40), Dp(40)));
 
             var labels = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -226,7 +259,8 @@ namespace ShareNest
             card.AddView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
             var toggle = new Android.Widget.Switch(this) { Checked = Preferences.GetBoolean(key, false) };
-            toggle.CheckedChange += (s, e) => OnProtocolChanged(key, e.IsChecked);
+            StyleSwitch(toggle, dark);
+            toggle.CheckedChange += (s, e) => { if (!_suppressToggleEvents) OnProtocolChanged(key, e.IsChecked); };
             switch (index)
             {
                 case 0: _smb = toggle; break;
@@ -243,20 +277,42 @@ namespace ShareNest
         private void OnProtocolChanged(string key, bool enabled)
         {
             Preferences.Edit().PutBoolean(key, enabled).Apply();
-            if (enabled)
+            if (enabled && !HasStorageAccess())
             {
-                if (!HasStorageAccess())
-                {
-                    _pendingProtocolKey = key;
-                    RequestStorageAccessIfNeeded();
-                    return;
-                }
-                var intent = new Intent(this, typeof(SmbService));
-                if (Build.VERSION.SdkInt >= BuildVersionCodes.O) StartForegroundService(intent);
-                else StartService(intent);
+                _pendingProtocolKey = key;
+                RequestStorageAccessIfNeeded();
+                return;
             }
-            if (_service != null) ApplyProtocol(_service, key, enabled);
-            RefreshUi();
+            if (enabled && RequiresLocalNetworkPermission() && !HasLocalNetworkAccess())
+            {
+                _pendingProtocolKey = key;
+                RequestLocalNetworkAccess();
+                return;
+            }
+
+            var intent = new Intent(this, typeof(SmbService));
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.O) StartForegroundService(intent);
+            else StartService(intent);
+
+            SmbService service = _service;
+            if (service == null)
+            {
+                RefreshUi();
+                return;
+            }
+
+            Android.Widget.Switch toggle = ToggleForKey(key);
+            if (toggle != null) toggle.Enabled = false;
+            Task.Run(() =>
+            {
+                try { ApplyProtocol(service, key, enabled); }
+                catch (Exception ex) { Android.Util.Log.Error("ShareNest-UI", "Protocol change failed: " + ex.Message); }
+                RunOnUiThread(() =>
+                {
+                    if (toggle != null) toggle.Enabled = true;
+                    RefreshUi();
+                });
+            });
         }
 
         private void ApplyProtocol(SmbService service, string key, bool enabled)
@@ -295,10 +351,11 @@ namespace ShareNest
                 RunOnUiThread(RefreshUi);
                 return;
             }
+            _service?.RefreshNetworkAddress();
             string appName = AppName;
             if (_name.Text != appName) _name.Text = appName;
             string ip = _service?.LanIpv4;
-            _ip.Text = string.IsNullOrEmpty(ip) ? "Waiting for Wi-Fi" : ip;
+            _ip.Text = string.IsNullOrEmpty(ip) ? "Waiting for local network" : ip;
             bool smb = _service?.IsSmbRunning ?? false;
             bool ftp = _service?.IsFtpRunning ?? false;
             bool upnp = _service?.IsDlnaRunning ?? false;
@@ -311,17 +368,36 @@ namespace ShareNest
             }
             UpdateProtocolStatus(0, smb, ip, "smb://" + ip + ":" + SmbService.ConfiguredPort);
             UpdateProtocolStatus(1, ftp, ip, "ftp://" + ip + ":" + FtpServerManager.Port);
-            UpdateProtocolStatus(2, upnp, ip, "DLNA on local network");
+            UpdateProtocolStatus(2, upnp, ip, "Discoverable on Wi-Fi");
             UpdateProtocolStatus(3, http, ip, "http://" + ip + ":" + HttpFileServer.Port);
         }
 
         private void UpdateProtocolStatus(int index, bool running, string ip, string address)
         {
             if (_protocolStatus[index] == null) return;
-            _protocolStatus[index].Text = running
-                ? (index == 2 ? address : (string.IsNullOrEmpty(ip) ? "Running · waiting for IP" : address))
-                : "Off";
-            _protocolStatus[index].SetTextColor(new Android.Graphics.Color(running ? _statusOnColor : _statusOffColor));
+            string key = index == 0 ? SmbService.KeySmbEnabled
+                : index == 1 ? SmbService.KeyFtpEnabled
+                : index == 2 ? SmbService.KeyDlnaEnabled : SmbService.KeyHttpEnabled;
+            bool enabled = SmbService.IsProtocolEnabled(key);
+            string error = _service?.GetProtocolError(key);
+            if (running)
+            {
+                _protocolStatus[index].Text = index == 2 ? address
+                    : (string.IsNullOrEmpty(ip) ? "Running · waiting for IP" : address);
+                _protocolStatus[index].SetTextColor(new Android.Graphics.Color(_statusOnColor));
+            }
+            else if (enabled && !string.IsNullOrWhiteSpace(error))
+            {
+                string shortError = error.Trim();
+                if (shortError.Length > 38) shortError = shortError.Substring(0, 35) + "…";
+                _protocolStatus[index].Text = "Error · " + shortError;
+                _protocolStatus[index].SetTextColor(new Android.Graphics.Color(unchecked((int)0xFFB54735)));
+            }
+            else
+            {
+                _protocolStatus[index].Text = enabled ? "Starting…" : "Off";
+                _protocolStatus[index].SetTextColor(new Android.Graphics.Color(_statusOffColor));
+            }
         }
 
         private string AppName
@@ -348,13 +424,14 @@ namespace ShareNest
             int surface = dark ? unchecked((int)0xFF1D2621) : unchecked((int)0xFFFFFFFF);
             int text = dark ? unchecked((int)0xFFF0F3F1) : unchecked((int)0xFF17231D);
             int muted = dark ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73);
-            int green = unchecked((int)0xFF176B4A);
+            int green = dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
             int pale = dark ? unchecked((int)0xFF23372D) : unchecked((int)0xFFE6F2EA);
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
             page.SetPadding(Dp(24), Dp(24), Dp(24), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
+            ApplySystemBars(background, dark);
             var scroll = new ScrollView(this) { FillViewport = true };
             scroll.AddView(page);
 
@@ -433,7 +510,43 @@ namespace ShareNest
             themeRow.AddView(themeOptions);
             appearance.AddView(themeRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(44)));
             page.AddView(appearance);
-            AddGap(page, 20);
+            AddGap(page, 16);
+
+            var folderCard = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            folderCard.SetPadding(Dp(16), Dp(14), Dp(16), Dp(14));
+            folderCard.Background = RoundedBackground(surface, border);
+            var folderRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            folderRow.SetGravity(GravityFlags.CenterVertical);
+            var folderText = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            var folderTitle = new TextView(this) { Text = "Shared folder", TextSize = 14 };
+            folderTitle.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            folderTitle.SetTextColor(new Android.Graphics.Color(text));
+            folderText.AddView(folderTitle);
+            string storageRoot = Android.OS.Environment.ExternalStorageDirectory?.AbsolutePath ?? "/storage/emulated/0";
+            string selectedRoot = SmbService.ShareRoot;
+            string selectedLabel = "Internal storage";
+            try
+            {
+                string relative = Path.GetRelativePath(Path.GetFullPath(storageRoot), Path.GetFullPath(selectedRoot));
+                if (relative != ".") selectedLabel = relative.Replace(Path.DirectorySeparatorChar, '/');
+            }
+            catch { }
+            var folderValue = new TextView(this) { Text = selectedLabel, TextSize = 11 };
+            folderValue.SetTextColor(new Android.Graphics.Color(muted));
+            folderText.AddView(folderValue);
+            folderRow.AddView(folderText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            var chooseFolder = new TextView(this) { Text = "Choose", TextSize = 12 };
+            chooseFolder.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            chooseFolder.SetTextColor(new Android.Graphics.Color(green));
+            folderRow.AddView(chooseFolder);
+            folderCard.AddView(folderRow);
+            var folderHint = new TextView(this) { Text = "Only this folder is shared by SMB, FTP, UPnP and HTTP.", TextSize = 10 };
+            folderHint.SetTextColor(new Android.Graphics.Color(muted));
+            folderCard.AddView(folderHint);
+            folderCard.Click += (s, e) => OpenFolderPicker();
+            chooseFolder.Click += (s, e) => OpenFolderPicker();
+            page.AddView(folderCard);
+            AddGap(page, 18);
 
             var credentials = new LinearLayout(this) { Orientation = Orientation.Vertical };
             credentials.SetPadding(Dp(16), Dp(16), Dp(16), Dp(16));
@@ -543,7 +656,24 @@ namespace ShareNest
                         Toast.MakeText(this, "Enter a username and password.", ToastLength.Long).Show();
                         return;
                     }
-                    _service?.RefreshFtpCredentials();
+                    SmbService service = _service;
+                    if (service != null)
+                    {
+                        Task.Run(() =>
+                        {
+                            try { service.RefreshFtpCredentials(); }
+                            catch (Exception ex) { Android.Util.Log.Error("ShareNest-UI", "Could not restart FTP with new credentials: " + ex.Message); }
+                            RunOnUiThread(() => Toast.MakeText(this, "Credentials saved.", ToastLength.Short).Show());
+                        });
+                    }
+                    else if (SmbService.IsProtocolEnabled(SmbService.KeyFtpEnabled))
+                    {
+                        var intent = new Intent(this, typeof(SmbService));
+                        intent.PutExtra(SmbService.ExtraRefreshFtpCredentials, true);
+                        if (Build.VERSION.SdkInt >= BuildVersionCodes.O) StartForegroundService(intent);
+                        else StartService(intent);
+                        Toast.MakeText(this, "Credentials saved.", ToastLength.Short).Show();
+                    }
                     BuildSettings(Preferences.GetBoolean(KeyDark, false));
                 })
                 .Show();
@@ -555,6 +685,21 @@ namespace ShareNest
             Recreate();
         }
 
+        private void ApplySystemBars(int background, bool dark)
+        {
+            if (Window == null) return;
+            var color = new Android.Graphics.Color(background);
+            Window.SetStatusBarColor(color);
+            Window.SetNavigationBarColor(color);
+            if ((int)Build.VERSION.SdkInt >= 23)
+            {
+                SystemUiFlags flags = dark
+                    ? (SystemUiFlags)0
+                    : SystemUiFlags.LightStatusBar | SystemUiFlags.LightNavigationBar;
+                Window.DecorView.SystemUiVisibility = flags;
+            }
+        }
+
         private void AddGap(LinearLayout parent, int height)
         {
             parent.AddView(new View(this), new LinearLayout.LayoutParams(1, Dp(height)));
@@ -563,16 +708,141 @@ namespace ShareNest
         private int _statusOnColor;
         private int _statusOffColor;
 
-        private Android.Graphics.Drawables.Drawable RoundedBackground(int color, int strokeColor = 0)
+        private Android.Graphics.Drawables.Drawable RoundedBackground(int color, int strokeColor = 0, int radiusDp = 18)
         {
             var drawable = new Android.Graphics.Drawables.GradientDrawable();
             drawable.SetColor(new Android.Graphics.Color(color));
-            drawable.SetCornerRadius(Dp(18));
+            drawable.SetCornerRadius(Dp(radiusDp));
             if (strokeColor != 0) drawable.SetStroke(Dp(1), new Android.Graphics.Color(strokeColor));
             return drawable;
         }
 
         private int Dp(int value) => (int)(value * Resources.DisplayMetrics.Density + 0.5f);
+
+        private void OpenFolderPicker()
+        {
+            try
+            {
+                var intent = new Intent(Android.Content.Intent.ActionOpenDocumentTree);
+                intent.AddFlags(ActivityFlags.GrantReadUriPermission
+                    | ActivityFlags.GrantWriteUriPermission
+                    | ActivityFlags.GrantPersistableUriPermission);
+                StartActivityForResult(intent, FolderRequestCode);
+            }
+            catch (Exception ex)
+            {
+                Toast.MakeText(this, "Folder picker unavailable: " + ex.Message, ToastLength.Long).Show();
+            }
+        }
+
+        private void SaveSelectedFolder(Intent data)
+        {
+            try
+            {
+                Android.Net.Uri uri = data?.Data;
+                if (uri == null) return;
+                string documentId = Android.Provider.DocumentsContract.GetTreeDocumentId(uri);
+                int colon = documentId?.IndexOf(':') ?? -1;
+                if (colon < 0 || !string.Equals(documentId.Substring(0, colon), "primary", StringComparison.OrdinalIgnoreCase))
+                    throw new UnauthorizedAccessException("Choose a folder inside internal storage.");
+
+                string relative = documentId.Substring(colon + 1).Replace('/', Path.DirectorySeparatorChar);
+                string storageRoot = Android.OS.Environment.ExternalStorageDirectory?.AbsolutePath ?? "/storage/emulated/0";
+                string selected = ShareRootPath.Resolve(storageRoot, Path.Combine(storageRoot, relative));
+                if (!Directory.Exists(selected))
+                    throw new DirectoryNotFoundException("That folder is no longer available.");
+
+                try
+                {
+                    ActivityFlags grantFlags = data.Flags & (ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
+                    if (grantFlags != ActivityFlags.None) ContentResolver.TakePersistableUriPermission(uri, grantFlags);
+                }
+                catch { }
+
+                Preferences.Edit().PutString(SmbService.KeyShareRoot, selected).Apply();
+                RefreshServicesForSelectedFolder();
+                Toast.MakeText(this, "Shared folder updated.", ToastLength.Short).Show();
+            }
+            catch (Exception ex)
+            {
+                Toast.MakeText(this, ex.Message, ToastLength.Long).Show();
+            }
+            BuildSettings(Preferences.GetBoolean(KeyDark, false));
+        }
+
+        private void RefreshServicesForSelectedFolder()
+        {
+            SmbService service = _service;
+            if (service != null)
+            {
+                Task.Run(() =>
+                {
+                    try { service.RefreshShareRoot(); }
+                    catch (Exception ex) { Android.Util.Log.Error("ShareNest-UI", "Could not reload the selected folder: " + ex.Message); }
+                    RunOnUiThread(RefreshUi);
+                });
+                return;
+            }
+
+            bool anyEnabled = SmbService.IsProtocolEnabled(SmbService.KeySmbEnabled)
+                || SmbService.IsProtocolEnabled(SmbService.KeyFtpEnabled)
+                || SmbService.IsProtocolEnabled(SmbService.KeyDlnaEnabled)
+                || SmbService.IsProtocolEnabled(SmbService.KeyHttpEnabled);
+            if (!anyEnabled) return;
+            var intent = new Intent(this, typeof(SmbService));
+            intent.PutExtra(SmbService.ExtraRefreshShareRoot, true);
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.O) StartForegroundService(intent);
+            else StartService(intent);
+        }
+
+        private bool RequiresLocalNetworkPermission()
+        {
+            return (int)Build.VERSION.SdkInt >= 37
+                && (int)ApplicationInfo.TargetSdkVersion >= 37;
+        }
+
+        private bool HasLocalNetworkAccess()
+        {
+            return CheckSelfPermission(LocalNetworkPermission) == Android.Content.PM.Permission.Granted;
+        }
+
+        private void RequestLocalNetworkAccess()
+        {
+            try
+            {
+                RequestPermissions(new[] { LocalNetworkPermission }, LocalNetworkRequestCode);
+            }
+            catch (Exception ex)
+            {
+                Android.Util.Log.Error("ShareNest-UI", "Local network permission request failed: " + ex.Message);
+                RejectPendingProtocol("Local network access is needed to share files on Wi-Fi.");
+            }
+        }
+
+        private void ResumePendingProtocol()
+        {
+            string key = _pendingProtocolKey;
+            _pendingProtocolKey = null;
+            if (!string.IsNullOrEmpty(key)) OnProtocolChanged(key, true);
+        }
+
+        private void RejectPendingProtocol(string message)
+        {
+            string key = _pendingProtocolKey;
+            _pendingProtocolKey = null;
+            if (string.IsNullOrEmpty(key)) return;
+
+            Preferences.Edit().PutBoolean(key, false).Apply();
+            Android.Widget.Switch toggle = ToggleForKey(key);
+            if (toggle != null)
+            {
+                _suppressToggleEvents = true;
+                try { toggle.Checked = false; }
+                finally { _suppressToggleEvents = false; }
+            }
+            Toast.MakeText(this, message, ToastLength.Long).Show();
+            OnProtocolChanged(key, false);
+        }
 
         private bool HasStorageAccess()
         {
@@ -590,26 +860,44 @@ namespace ShareNest
                 else
                     RequestPermissions(new[] { Android.Manifest.Permission.ReadExternalStorage, Android.Manifest.Permission.WriteExternalStorage }, StorageRequestCode);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Toast.MakeText(this, "Could not open storage access settings: " + ex.Message, ToastLength.Long).Show();
+                RejectPendingProtocol("Could not open storage access settings.");
+            }
         }
 
         protected override void OnActivityResult(int requestCode, Result resultCode, Intent data)
         {
             base.OnActivityResult(requestCode, resultCode, data);
+            if (requestCode == FolderRequestCode)
+            {
+                if (resultCode == Result.Ok) SaveSelectedFolder(data);
+                else BuildSettings(Preferences.GetBoolean(KeyDark, false));
+                return;
+            }
             if (requestCode != StorageRequestCode || string.IsNullOrEmpty(_pendingProtocolKey)) return;
-            if (HasStorageAccess())
+            if (HasStorageAccess()) ResumePendingProtocol();
+            else RejectPendingProtocol("Storage access is needed to share files.");
+        }
+
+        public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Android.Content.PM.Permission[] grantResults)
+        {
+            base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+            if (string.IsNullOrEmpty(_pendingProtocolKey)) return;
+
+            if (requestCode == StorageRequestCode)
             {
-                var intent = new Intent(this, typeof(SmbService));
-                if (Build.VERSION.SdkInt >= BuildVersionCodes.O) StartForegroundService(intent);
-                else StartService(intent);
+                if (HasStorageAccess()) ResumePendingProtocol();
+                else RejectPendingProtocol("Storage access is needed to share files.");
+                return;
             }
-            else
+
+            if (requestCode == LocalNetworkRequestCode)
             {
-                Preferences.Edit().PutBoolean(_pendingProtocolKey, false).Apply();
-                ToggleForKey(_pendingProtocolKey).Checked = false;
-                Toast.MakeText(this, "Storage access is needed to share files.", ToastLength.Long).Show();
+                if (HasLocalNetworkAccess()) ResumePendingProtocol();
+                else RejectPendingProtocol("Local network access is needed to share files on Wi-Fi.");
             }
-            _pendingProtocolKey = null;
         }
 
         private Android.Widget.Switch ToggleForKey(string key)

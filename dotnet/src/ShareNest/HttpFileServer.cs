@@ -99,9 +99,13 @@ namespace ShareNest
                         string root = _root;
                         if (string.IsNullOrEmpty(root)) { await WriteError(stream, 503, "Unavailable").ConfigureAwait(false); return; }
                         string target = Path.GetFullPath(Path.Combine(root, relative));
-                        string prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                        if (!target.Equals(root, StringComparison.OrdinalIgnoreCase)
-                            && !target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                            + Path.DirectorySeparatorChar;
+                        StringComparison pathComparison = OperatingSystem.IsWindows()
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal;
+                        if (!target.Equals(root, pathComparison)
+                            && !target.StartsWith(prefix, pathComparison))
                         {
                             await WriteError(stream, 403, "Forbidden").ConfigureAwait(false);
                             return;

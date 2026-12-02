@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-android</TargetFramework>
+    <TargetFramework>net10.0-android36.0</TargetFramework>
     <!-- Keep the install APK phone-sized: publish only the dominant 64-bit Android ABI.
          32-bit and x86 devices are not included in this build. -->
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>

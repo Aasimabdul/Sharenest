@@ -7,6 +7,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/ShareNest/FtpServerManager.cs" Link="FtpServerManager.cs" />
+    <Compile Include="../../src/ShareNest/ShareRootPath.cs" Link="ShareRootPath.cs" />
+    <Compile Include="../../src/ShareNest/ShareAddress.cs" Link="ShareAddress.cs" />
+    <Compile Include="../../src/ShareNest/IAndroidStorageBackend.cs" Link="IAndroidStorageBackend.cs" />
+    <Compile Include="../../src/ShareNest/PathStorageBackend.cs" Link="PathStorageBackend.cs" />
     <Compile Include="../../src/ShareNest/HttpFileServer.cs" Link="HttpFileServer.cs" />
     <PackageReference Include="FubarDev.FtpServer" Version="3.1.2" />
     <PackageReference Include="FubarDev.FtpServer.FileSystem.DotNet" Version="3.1.2" />

@@ -30,15 +30,16 @@ namespace ShareNest
 
         private string Resolve(string relativePath)
         {
-            string relative = (relativePath ?? "").TrimStart('/');
-            // Reject any attempt to escape the root.
-            string combined = Path.GetFullPath(Path.Combine(m_root, relative.Replace('/', Path.DirectorySeparatorChar)));
-            string rootFull = Path.GetFullPath(m_root);
-            if (!combined.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) &&
-                combined != rootFull)
-            {
+            string relative = (relativePath ?? "").TrimStart('/', '\\');
+            string rootFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(m_root));
+            string combined = Path.GetFullPath(Path.Combine(rootFull, relative.Replace('/', Path.DirectorySeparatorChar)));
+            string prefix = rootFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            StringComparison comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            if (!string.Equals(combined, rootFull, comparison) && !combined.StartsWith(prefix, comparison))
                 throw new UnauthorizedAccessException("Path escapes share root: " + relativePath);
-            }
             return combined;
         }
 
@@ -193,19 +194,27 @@ namespace ShareNest
 
         public void GetFreeSpace(out long totalBytes, out long availableBytes)
         {
+#if ANDROID
             try
             {
-                // Android.OS.StatFs reads the real statfs() values for the volume the
-                // root sits on (DriveInfo reports bogus values on Android's /data).
+                // Android.OS.StatFs reads the real statfs() values for Android storage.
                 Android.OS.StatFs stat = new Android.OS.StatFs(m_root);
                 totalBytes = stat.TotalBytes;
                 availableBytes = stat.AvailableBytes;
+                return;
             }
-            catch
+            catch { }
+#endif
+            try
             {
                 DriveInfo drive = new DriveInfo(Path.GetPathRoot(m_root));
                 totalBytes = drive.TotalSize;
                 availableBytes = drive.AvailableFreeSpace;
+            }
+            catch
+            {
+                totalBytes = 0;
+                availableBytes = 0;
             }
         }
 
@@ -214,11 +223,11 @@ namespace ShareNest
             try
             {
                 string label = new DriveInfo(Path.GetPathRoot(m_root)).VolumeLabel;
-                return string.IsNullOrEmpty(label) ? "Android" : label;
+                return string.IsNullOrEmpty(label) ? "ShareNest" : label;
             }
             catch
             {
-                return "Android";
+                return "ShareNest";
             }
         }
     }
