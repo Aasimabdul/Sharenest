@@ -38,7 +38,7 @@ namespace ShareNest
                 services.AddSingleton<IMembershipProviderAsync>(membershipProvider);
                 services.Configure<FtpServerOptions>(options =>
                 {
-                    options.ServerAddress = null;
+                    options.ServerAddress = "0.0.0.0";
                     options.Port = Port;
                     options.MaxActiveConnections = 5;
                 });
@@ -47,7 +47,7 @@ namespace ShareNest
                 services.Configure<AuthTlsOptions>(options => options.ServerCertificate = certificate);
                 _services = services.BuildServiceProvider();
                 _host = _services.GetRequiredService<IFtpServerHost>();
-                try { _host.StartAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+                try { Task.Run(async () => await _host.StartAsync(CancellationToken.None).ConfigureAwait(false)).GetAwaiter().GetResult(); }
                 catch
                 {
                     _host = null;
@@ -64,7 +64,7 @@ namespace ShareNest
             lock (Gate)
             {
                 if (_host == null) return;
-                try { _host.StopAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+                try { var host = _host; Task.Run(async () => await host.StopAsync(CancellationToken.None).ConfigureAwait(false)).GetAwaiter().GetResult(); }
                 catch { }
                 _host = null;
                 _services?.Dispose();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -9,8 +10,10 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+#if ANDROID
 using Android.Content;
 using Android.Net.Wifi;
+#endif
 
 namespace ShareNest
 {
@@ -32,15 +35,35 @@ namespace ShareNest
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private readonly TcpListener _http;
         private UdpClient _ssdp;
+        private readonly Func<string> _lanAddressProvider;
+#if ANDROID
         private WifiManager.MulticastLock _multicastLock;
+#endif
         private Task _httpLoop;
         private Task _ssdpLoop;
+        private volatile bool _started;
 
-        public UpnpMediaServer(Context context, string root)
+        public bool IsRunning { get { return _started && _httpLoop != null && !_httpLoop.IsCompleted && _ssdpLoop != null && !_ssdpLoop.IsCompleted; } }
+        public event Action<Exception> Failed;
+
+        private void ReportFailure(Exception error)
+        {
+            _started = false;
+            try { Failed?.Invoke(error); } catch { }
+        }
+
+        public UpnpMediaServer(string root, Func<string> lanAddressProvider = null)
         {
             _root = Path.GetFullPath(root);
             Directory.CreateDirectory(_root);
             _http = new TcpListener(IPAddress.Any, HttpPort);
+            _lanAddressProvider = lanAddressProvider ?? ShareAddress.DiscoverLanIpv4;
+        }
+
+#if ANDROID
+        public UpnpMediaServer(Context context, string root)
+            : this(root, () => SmbService.LanIpv4)
+        {
             var wifi = context.GetSystemService(Context.WifiService) as WifiManager;
             if (wifi != null)
             {
@@ -49,22 +72,44 @@ namespace ShareNest
                 _multicastLock.Acquire();
             }
         }
+#endif
 
         public void Start()
         {
             _http.Start(16);
-            _httpLoop = Task.Run(HttpLoop);
-            _ssdpLoop = Task.Run(SsdpLoop);
-            Task.Run(AnnounceAlive);
+            try
+            {
+                var ssdp = new UdpClient(AddressFamily.InterNetwork);
+                ssdp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                ssdp.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastTimeToLive, 2);
+                ssdp.Client.Bind(new IPEndPoint(IPAddress.Any, SsdpPort));
+                ssdp.JoinMulticastGroup(IPAddress.Parse(Group));
+                _ssdp = ssdp;
+                _started = true;
+                _httpLoop = Task.Run(HttpLoop);
+                _ssdpLoop = Task.Run(SsdpLoop);
+                Task.Run(AnnounceAlive);
+            }
+            catch
+            {
+                _started = false;
+                try { _http.Stop(); } catch { }
+                try { _ssdp?.Close(); } catch { }
+                _ssdp = null;
+                throw;
+            }
         }
 
         public void Dispose()
         {
+            _started = false;
             _stop.Cancel();
             try { _http.Stop(); } catch { }
             try { _ssdp?.Close(); } catch { }
+#if ANDROID
             try { if (_multicastLock?.IsHeld == true) _multicastLock.Release(); } catch { }
             _multicastLock = null;
+#endif
         }
 
         private async Task HttpLoop()
@@ -79,7 +124,15 @@ namespace ShareNest
                 }
                 catch (OperationCanceledException) { break; }
                 catch (ObjectDisposedException) { break; }
-                catch { client?.Close(); }
+                catch (Exception ex)
+                {
+                    client?.Close();
+                    if (!_stop.IsCancellationRequested)
+                    {
+                        ReportFailure(ex);
+                        break;
+                    }
+                }
             }
         }
 
@@ -300,10 +353,6 @@ namespace ShareNest
         {
             try
             {
-                _ssdp = new UdpClient(AddressFamily.InterNetwork);
-                _ssdp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                _ssdp.Client.Bind(new IPEndPoint(IPAddress.Any, SsdpPort));
-                _ssdp.JoinMulticastGroup(IPAddress.Parse(Group));
                 while (!_stop.IsCancellationRequested)
                 {
                     var packet = await _ssdp.ReceiveAsync(_stop.Token).ConfigureAwait(false);
@@ -314,7 +363,14 @@ namespace ShareNest
             }
             catch (OperationCanceledException) { }
             catch (ObjectDisposedException) { }
-            catch (Exception ex) { Android.Util.Log.Warn("ShareNest-DLNA", "SSDP stopped: " + ex.Message); }
+            catch (Exception ex)
+            {
+                if (!_stop.IsCancellationRequested)
+                {
+                    Trace.TraceWarning("ShareNest-DLNA SSDP stopped: " + ex.Message);
+                    ReportFailure(ex);
+                }
+            }
         }
 
         private async Task SendSearchReply(IPEndPoint target, string request)
@@ -357,23 +413,21 @@ namespace ShareNest
 
         private string LanAddress()
         {
-            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up) continue;
-                if (ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
-                foreach (var address in ni.GetIPProperties().UnicastAddresses)
-                    if (address.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address.Address))
-                        return address.Address.ToString();
-            }
-            return "127.0.0.1";
+            return ShareAddress.Resolve(_lanAddressProvider?.Invoke()) ?? "127.0.0.1";
         }
 
         private string SafePath(string relative)
         {
-            string normalized = (relative ?? "").Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+            string normalized = (relative ?? "").Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
             string path = Path.GetFullPath(Path.Combine(_root, normalized));
-            string root = _root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase) && !string.Equals(path, _root, StringComparison.OrdinalIgnoreCase))
+            string root = Path.TrimEndingDirectorySeparator(_root);
+            string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            StringComparison comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+            if (!path.StartsWith(prefix, comparison) && !string.Equals(path, root, comparison))
                 throw new UnauthorizedAccessException("Path is outside the shared root.");
             return path;
         }
