@@ -220,15 +220,15 @@ namespace ShareNest
                 new int[] { Android.Resource.Attribute.StateChecked },
                 new int[0]
             };
-            toggle.ThumbTintList = new Android.Content.Res.ColorStateList(states, new Android.Graphics.Color[]
+            toggle.ThumbTintList = new Android.Content.Res.ColorStateList(states, new int[]
             {
-                Android.Graphics.Color.White,
-                new Android.Graphics.Color(inactiveThumb)
+                Android.Graphics.Color.White.ToArgb(),
+                inactiveThumb
             });
-            toggle.TrackTintList = new Android.Content.Res.ColorStateList(states, new Android.Graphics.Color[]
+            toggle.TrackTintList = new Android.Content.Res.ColorStateList(states, new int[]
             {
-                new Android.Graphics.Color(accent),
-                new Android.Graphics.Color(inactiveTrack)
+                accent,
+                inactiveTrack
             });
             toggle.SetPadding(0, 0, 0, 0);
         }
@@ -696,7 +696,7 @@ namespace ShareNest
                 SystemUiFlags flags = dark
                     ? (SystemUiFlags)0
                     : SystemUiFlags.LightStatusBar | SystemUiFlags.LightNavigationBar;
-                Window.DecorView.SystemUiVisibility = flags;
+                Window.DecorView.SystemUiFlags = flags;
             }
         }
 
@@ -755,7 +755,7 @@ namespace ShareNest
                 try
                 {
                     ActivityFlags grantFlags = data.Flags & (ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
-                    if (grantFlags != ActivityFlags.None) ContentResolver.TakePersistableUriPermission(uri, grantFlags);
+                    if (grantFlags != (ActivityFlags)0) ContentResolver.TakePersistableUriPermission(uri, grantFlags);
                 }
                 catch { }
 
