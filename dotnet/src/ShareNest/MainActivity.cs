@@ -8,6 +8,7 @@ using Android.Content;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
+using Net.Codecrete.QrCodeGenerator;
 
 [assembly: UsesPermission(Android.Manifest.Permission.Internet)]
 [assembly: UsesPermission(Android.Manifest.Permission.AccessNetworkState)]
@@ -271,11 +272,11 @@ namespace ShareNest
             copyAddresses.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
             copyAddresses.Click += (s, e) => CopyShareAddresses();
             dashboardActions.AddView(copyAddresses, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
-            var viewHistory = new TextView(this) { Text = "Transfer history", TextSize = 11, Gravity = GravityFlags.Center };
-            viewHistory.SetTextColor(new Android.Graphics.Color(text));
-            viewHistory.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
-            viewHistory.Click += (s, e) => ShowTransferHistory(Preferences.GetBoolean(KeyDark, false));
-            dashboardActions.AddView(viewHistory, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
+            var qrButton = new TextView(this) { Text = "Connection QR", TextSize = 11, Gravity = GravityFlags.Center };
+            qrButton.SetTextColor(new Android.Graphics.Color(text));
+            qrButton.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+            qrButton.Click += (s, e) => ShowConnectionQr();
+            dashboardActions.AddView(qrButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
             dashboard.AddView(dashboardActions);
             page.AddView(dashboard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
@@ -875,6 +876,92 @@ namespace ShareNest
             var clipboard = (Android.Content.ClipboardManager)GetSystemService(ClipboardService);
             if (clipboard != null) clipboard.PrimaryClip = ClipData.NewPlainText("ShareNest addresses", links.ToString().Trim());
             Toast.MakeText(this, "Active addresses copied.", ToastLength.Short).Show();
+        }
+
+        private void ShowConnectionQr()
+        {
+            string ip = _service?.LanIpv4;
+            if (string.IsNullOrWhiteSpace(ip))
+            {
+                Toast.MakeText(this, "Connect to Wi-Fi first.", ToastLength.Short).Show();
+                return;
+            }
+
+            string protocol;
+            string address;
+            string guidance;
+            if (_service?.IsSmbRunning == true)
+            {
+                protocol = "SMB";
+                address = "smb://" + ip + ":" + SmbService.ConfiguredPort + "/" + SmbService.ShareName;
+                guidance = "Scan with an SMB-compatible client. Your ShareNest username and password are still required.";
+            }
+            else if (_service?.IsHttpRunning == true)
+            {
+                protocol = "HTTP";
+                address = "http://" + ip + ":" + HttpFileServer.Port + "/";
+                guidance = "Scan to open the read-only file browser on this Wi-Fi network.";
+            }
+            else if (_service?.IsFtpRunning == true)
+            {
+                protocol = "FTP";
+                address = "ftp://" + ip + ":" + FtpServerManager.Port + "/";
+                guidance = "Scan with an FTP-compatible client. Your ShareNest username and password are still required.";
+            }
+            else
+            {
+                Toast.MakeText(this, "Start SMB, HTTP, or FTP sharing first.", ToastLength.Short).Show();
+                return;
+            }
+
+            try
+            {
+                var qr = QrCode.EncodeText(address, QrCode.Ecc.Medium);
+                byte[] png = qr.ToPngBitmap(4, 6, 0x176B4A, 0xFFFFFF);
+                using (var bitmap = Android.Graphics.BitmapFactory.DecodeByteArray(png, 0, png.Length))
+                {
+                    var content = new LinearLayout(this) { Orientation = Orientation.Vertical };
+                    content.SetGravity(GravityFlags.CenterHorizontal);
+                    content.SetPadding(Dp(20), Dp(8), Dp(20), Dp(8));
+                    var image = new ImageView(this);
+                    image.SetScaleType(ImageView.ScaleType.FitCenter);
+                    image.SetImageBitmap(bitmap);
+                    content.AddView(image, new LinearLayout.LayoutParams(Dp(236), Dp(236)));
+                    var addressText = new TextView(this) { Text = protocol + " · " + address, TextSize = 11, Gravity = GravityFlags.Center };
+                    addressText.SetTextColor(new Android.Graphics.Color(GetAccentColor(Preferences.GetBoolean(KeyDark, false))));
+                    content.AddView(addressText);
+                    AddGap(content, 8);
+                    var hint = new TextView(this) { Text = guidance, TextSize = 11, Gravity = GravityFlags.Center };
+                    hint.SetTextColor(new Android.Graphics.Color(Preferences.GetBoolean(KeyDark, false)
+                        ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73)));
+                    content.AddView(hint);
+                    var dialog = new AlertDialog.Builder(this)
+                        .SetTitle("Connection QR · " + protocol)
+                        .SetView(content)
+                        .SetNegativeButton("Close", (s, e) => { })
+                        .SetPositiveButton("Copy address", (s, e) =>
+                        {
+                            var clipboard = (Android.Content.ClipboardManager)GetSystemService(ClipboardService);
+                            if (clipboard != null) clipboard.PrimaryClip = ClipData.NewPlainText("ShareNest address", address);
+                            Toast.MakeText(this, "Address copied.", ToastLength.Short).Show();
+                        })
+                        .Create();
+                    dialog.SetOnDismissListener(new DialogDismissListener(() => image.SetImageDrawable(null)));
+                    dialog.Show();
+                }
+            }
+            catch (Exception ex)
+            {
+                Android.Util.Log.Error("ShareNest-UI", "QR generation failed: " + ex.Message);
+                Toast.MakeText(this, "Could not generate the connection QR.", ToastLength.Long).Show();
+            }
+        }
+
+        private sealed class DialogDismissListener : Java.Lang.Object, IDialogInterfaceOnDismissListener
+        {
+            private readonly Action _onDismiss;
+            public DialogDismissListener(Action onDismiss) { _onDismiss = onDismiss; }
+            public void OnDismiss(IDialogInterface dialog) { _onDismiss?.Invoke(); }
         }
 
         private void ShowTransferHistory(bool dark)
