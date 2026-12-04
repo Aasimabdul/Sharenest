@@ -30,7 +30,7 @@ namespace ShareNest
                 _stop = new CancellationTokenSource();
                 _listener = listener;
                 var token = _stop.Token;
-                Task.Run(() => AcceptLoop(listener, token));
+                Task.Run(() => AcceptLoop(listener, token, shareRoot));
             }
         }
 
@@ -44,10 +44,10 @@ namespace ShareNest
                 try { _stop.Dispose(); } catch { }
                 _listener = null;
                 _stop = null;
-                            }
+            }
         }
 
-        private static async Task AcceptLoop(TcpListener listener, CancellationToken token)
+        private static async Task AcceptLoop(TcpListener listener, CancellationToken token, string shareRoot)
         {
             while (!token.IsCancellationRequested)
             {
