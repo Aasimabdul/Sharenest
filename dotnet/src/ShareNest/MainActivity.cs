@@ -206,6 +206,28 @@ namespace ShareNest
             AddProtocolRow(page, surface, text, muted, border, "UPnP / DLNA", SmbService.KeyDlnaEnabled, "U", 2, dark);
             AddProtocolRow(page, surface, text, muted, border, "HTTP", SmbService.KeyHttpEnabled, "H", 3, dark);
 
+            AddGap(page, 6);
+            var connectionTip = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            connectionTip.SetGravity(GravityFlags.CenterVertical);
+            connectionTip.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
+            connectionTip.Background = RoundedBackground(paleGreen, border, 16);
+            var tipIcon = new TextView(this) { Text = "i", TextSize = 17, Gravity = GravityFlags.Center };
+            tipIcon.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            tipIcon.SetTextColor(new Android.Graphics.Color(Android.Graphics.Color.ParseColor("#FFFFFF")));
+            tipIcon.Background = RoundedBackground(green, 0, 11);
+            connectionTip.AddView(tipIcon, new LinearLayout.LayoutParams(Dp(34), Dp(34)));
+            var tipCopy = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            tipCopy.SetPadding(Dp(12), 0, 0, 0);
+            var tipTitle = new TextView(this) { Text = "Connect on the same Wi-Fi", TextSize = 12 };
+            tipTitle.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            tipTitle.SetTextColor(new Android.Graphics.Color(text));
+            tipCopy.AddView(tipTitle);
+            var tipDescription = new TextView(this) { Text = "Use the address above on another device.", TextSize = 10 };
+            tipDescription.SetTextColor(new Android.Graphics.Color(muted));
+            tipCopy.AddView(tipDescription);
+            connectionTip.AddView(tipCopy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            page.AddView(connectionTip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(72)));
+
             SetContentView(scroll);
             RefreshUi();
         }
