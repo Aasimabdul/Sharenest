@@ -14,6 +14,7 @@
 using System;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Android.App;
@@ -60,6 +61,8 @@ namespace ShareNest
         public const string KeyShareRoot = "share_root";
         public const string ExtraRefreshShareRoot = "extra_refresh_share_root";
         public const string ExtraRefreshFtpCredentials = "extra_refresh_ftp_credentials";
+        public const string ExtraStopAll = "extra_stop_all";
+        private const string KeyCredentialDefaultsInitialized = "credentials_initialized_v2";
         private const string ProtocolErrorPrefix = "protocol_error_";
 
         private static volatile int _configuredPort = DefaultPort;
@@ -73,6 +76,25 @@ namespace ShareNest
                 return prefs.GetInt(KeyConfiguredPort, DefaultPort);
             }
             catch { return DefaultPort; }
+        }
+
+        private static string GenerateSecurePassword()
+        {
+            return Convert.ToBase64String(RandomNumberGenerator.GetBytes(18))
+                .Replace("+", "A").Replace("/", "B").TrimEnd('=');
+        }
+
+        private static void EnsureSecureCredentialDefaults()
+        {
+            try
+            {
+                var prefs = Android.App.Application.Context.GetSharedPreferences(PrefName, FileCreationMode.Private);
+                if (prefs.GetBoolean(KeyCredentialDefaultsInitialized, false)) return;
+                bool hasSavedCredentials = prefs.Contains(KeyConfiguredUsername) || prefs.Contains(KeyConfiguredPassword);
+                if (!hasSavedCredentials) SavePersistedCredentials(DefaultUser, GenerateSecurePassword());
+                prefs.Edit().PutBoolean(KeyCredentialDefaultsInitialized, true).Commit();
+            }
+            catch { }
         }
 
         /// <summary>Persist the configured port.</summary>
@@ -190,7 +212,7 @@ namespace ShareNest
         /// <summary>Restore Defaults — credentials ONLY (does NOT touch port/share).</summary>
         public static void RestoreAccountDefaults()
         {
-            TrySetCredentials(DefaultUser, DefaultPassword);
+            TrySetCredentials(DefaultUser, GenerateSecurePassword());
         }
 
         /// <summary>
@@ -514,6 +536,9 @@ namespace ShareNest
             // Restore the persisted configured port (default 4450) so a process restart
             // keeps the user's port. Run-state is NOT persisted (no auto-start).
             _configuredPort = LoadPersistedPort();
+            // Rotate the known default on fresh installs and legacy installs without saved credentials.
+            // Explicitly saved credentials are preserved.
+            EnsureSecureCredentialDefaults();
             // Restore persisted credentials so a process restart keeps them.
             _configuredUsername = LoadPersistedUsername();
             _configuredPassword = LoadPersistedPassword();
@@ -540,6 +565,7 @@ namespace ShareNest
             // Android's service-start window or the UI thread.
             bool refreshShareRoot = intent != null && intent.GetBooleanExtra(ExtraRefreshShareRoot, false);
             bool refreshFtpCredentials = intent != null && intent.GetBooleanExtra(ExtraRefreshFtpCredentials, false);
+            bool stopAll = intent != null && intent.GetBooleanExtra(ExtraStopAll, false);
             Interlocked.Increment(ref _pendingStartCount);
             UpdateNotification();
             Task.Run(() =>
@@ -548,7 +574,15 @@ namespace ShareNest
                 {
                     lock (_protocolLock)
                     {
-                        if (refreshShareRoot)
+                        if (stopAll)
+                        {
+                            SaveProtocolEnabled(KeySmbEnabled, false);
+                            SaveProtocolEnabled(KeyFtpEnabled, false);
+                            SaveProtocolEnabled(KeyDlnaEnabled, false);
+                            SaveProtocolEnabled(KeyHttpEnabled, false);
+                            Stop();
+                        }
+                        else if (refreshShareRoot)
                         {
                             RefreshShareRoot();
                         }
@@ -1173,6 +1207,11 @@ namespace ShareNest
             builder.SetOngoing(true);
             builder.SetContentIntent(PendingIntent.GetActivity(this, 0, new Intent(this, typeof(MainActivity)),
                 PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable));
+            var stopIntent = new Intent(this, typeof(SmbService));
+            stopIntent.PutExtra(ExtraStopAll, true);
+            var stopPendingIntent = PendingIntent.GetService(this, 42, stopIntent,
+                PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
+            builder.AddAction(Android.Resource.Drawable.IcMenuCloseClearCancel, "Stop sharing", stopPendingIntent);
             return builder.Build();
         }
 

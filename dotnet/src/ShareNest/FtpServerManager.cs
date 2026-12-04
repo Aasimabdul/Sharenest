@@ -18,6 +18,7 @@ namespace ShareNest
         private static readonly object Gate = new object();
         private static ServiceProvider _services;
         private static IFtpServerHost _host;
+        private static X509Certificate2 _certificate;
 
         public static bool Running { get { lock (Gate) return _host != null; } }
 
@@ -46,14 +47,14 @@ namespace ShareNest
                 var certificate = CreateCertificate();
                 services.Configure<AuthTlsOptions>(options => options.ServerCertificate = certificate);
                 _services = services.BuildServiceProvider();
+                _certificate = certificate;
                 _host = _services.GetRequiredService<IFtpServerHost>();
                 try { Task.Run(async () => await _host.StartAsync(CancellationToken.None).ConfigureAwait(false)).GetAwaiter().GetResult(); }
                 catch
                 {
                     _host = null;
-                    _services.Dispose();
-                    _services = null;
-                    certificate.Dispose();
+                    try { _services?.Dispose(); } finally { _services = null; }
+                    try { _certificate?.Dispose(); } finally { _certificate = null; }
                     throw;
                 }
             }
@@ -64,11 +65,26 @@ namespace ShareNest
             lock (Gate)
             {
                 if (_host == null) return;
-                try { var host = _host; Task.Run(async () => await host.StopAsync(CancellationToken.None).ConfigureAwait(false)).GetAwaiter().GetResult(); }
-                catch { }
+                var host = _host;
                 _host = null;
-                _services?.Dispose();
-                _services = null;
+                try
+                {
+                    Task.Run(async () => await host.StopAsync(CancellationToken.None).ConfigureAwait(false)).GetAwaiter().GetResult();
+                }
+                catch
+                {
+                    // Always release resources even if the listener has already failed.
+                }
+                finally
+                {
+                    try { _services?.Dispose(); }
+                    finally
+                    {
+                        _services = null;
+                        _certificate?.Dispose();
+                        _certificate = null;
+                    }
+                }
             }
         }
 

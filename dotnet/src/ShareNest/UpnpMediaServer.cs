@@ -62,7 +62,7 @@ namespace ShareNest
 
 #if ANDROID
         public UpnpMediaServer(Context context, string root)
-            : this(root, () => SmbService.LanIpv4)
+            : this(root, ShareAddress.DiscoverLanIpv4)
         {
             var wifi = context.GetSystemService(Context.WifiService) as WifiManager;
             if (wifi != null)

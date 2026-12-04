@@ -51,6 +51,10 @@ namespace ShareNest
             public bool IsDir;
             public string RelPath;   // backend share-relative path ('/' separated, "" == root)
             public object FileHandle; // opaque backend file handle; null for directories
+            public long BytesRead;
+            public long BytesWritten;
+            public DateTimeOffset OpenedUtc = DateTimeOffset.UtcNow;
+            public bool HistoryRecorded;
         }
 
         private static StoreHandle AsHandle(object handle)
@@ -246,6 +250,15 @@ namespace ShareNest
             catch (IOException)
             {
             }
+#if ANDROID
+            if (!sh.HistoryRecorded)
+            {
+                sh.HistoryRecorded = true;
+                long durationMs = Math.Max(0, (long)(DateTimeOffset.UtcNow - sh.OpenedUtc).TotalMilliseconds);
+                if (sh.BytesRead > 0) TransferHistory.RecordCompleted("SMB download", sh.RelPath, sh.BytesRead, durationMs);
+                if (sh.BytesWritten > 0) TransferHistory.RecordCompleted("SMB upload", sh.RelPath, sh.BytesWritten, durationMs);
+            }
+#endif
             return NTStatus.STATUS_SUCCESS;
         }
 
@@ -272,6 +285,7 @@ namespace ShareNest
                 {
                     Array.Resize(ref data, read);
                 }
+                sh.BytesRead += data.Length;
                 return NTStatus.STATUS_SUCCESS;
             }
             catch (IOException)
@@ -293,6 +307,7 @@ namespace ShareNest
                 m_backend.Write(sh.FileHandle, offset, data, 0, data.Length);
                 m_backend.Flush(sh.FileHandle);
                 numberOfBytesWritten = data.Length;
+                sh.BytesWritten += data.Length;
                 return NTStatus.STATUS_SUCCESS;
             }
             catch (IOException)
