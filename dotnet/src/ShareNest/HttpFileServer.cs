@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -65,6 +66,9 @@ namespace ShareNest
 
         private static async Task HandleClient(TcpClient client, CancellationToken token, string root)
         {
+            string transferId = null;
+            long transferred = 0;
+            Stopwatch transferTimer = null;
             using (client)
             {
                 try
@@ -118,15 +122,42 @@ namespace ShareNest
                         await WriteResponse(stream, 200, "OK", ContentType(target), info.Length, method == "GET").ConfigureAwait(false);
                         if (method == "GET")
                         {
+#if ANDROID
+                            transferId = TransferHistory.Begin("HTTP", relative, info.Length);
+#endif
+                            transferTimer = Stopwatch.StartNew();
                             using (var file = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true))
-                                await file.CopyToAsync(stream, 65536, token).ConfigureAwait(false);
+                            {
+                                var buffer = new byte[65536];
+                                int read;
+                                while ((read = await file.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(false)) > 0)
+                                {
+                                    await stream.WriteAsync(buffer, 0, read, token).ConfigureAwait(false);
+                                    transferred += read;
+#if ANDROID
+                                    TransferHistory.UpdateProgress(transferId, transferred, info.Length);
+#endif
+                                }
+                            }
+                            transferTimer.Stop();
+#if ANDROID
+                            TransferHistory.Finish(transferId, "Completed", transferred, transferTimer.ElapsedMilliseconds);
+                            transferId = null;
+#endif
                         }
                     }
                 }
-                catch (OperationCanceledException) { }
-                catch (IOException) { }
+                catch (OperationCanceledException ex)
+                {
+                    FinishFailedTransfer(transferId, transferred, transferTimer, "Interrupted", ex.Message);
+                }
+                catch (IOException ex)
+                {
+                    FinishFailedTransfer(transferId, transferred, transferTimer, "Interrupted", ex.Message);
+                }
                 catch (Exception ex)
                 {
+                    FinishFailedTransfer(transferId, transferred, transferTimer, "Failed", ex.Message);
 #if ANDROID
                     Android.Util.Log.Warn("ShareNest-HTTP", ex.Message);
 #else
@@ -134,6 +165,14 @@ namespace ShareNest
 #endif
                 }
             }
+        }
+
+        private static void FinishFailedTransfer(string transferId, long transferred, Stopwatch timer, string status, string detail)
+        {
+#if ANDROID
+            if (!string.IsNullOrEmpty(transferId))
+                TransferHistory.Finish(transferId, status, transferred, timer?.ElapsedMilliseconds ?? 0, detail);
+#endif
         }
 
         private static byte[] BuildDirectoryPage(string directory, string relative)

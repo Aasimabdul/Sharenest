@@ -29,6 +29,7 @@ namespace ShareNest
     {
         private const string KeyName = "ui_app_name";
         private const string KeyDark = "sharenest_dark_mode";
+        private const string KeyAccent = "sharenest_accent";
         private const int StorageRequestCode = 1002;
         private const int FolderRequestCode = 1003;
         private const int LocalNetworkRequestCode = 1004;
@@ -47,6 +48,10 @@ namespace ShareNest
         private bool _suppressToggleEvents;
         private readonly Handler _handler = new Handler(Looper.MainLooper);
         private readonly RefreshTask _refresh = new RefreshTask();
+        private TextView _dashboardSummary;
+        private TextView _connectionsSummary;
+        private bool _showingHistory;
+        private LinearLayout _historyList;
 
         private sealed class RefreshTask : Java.Lang.Object, Java.Lang.IRunnable
         {
@@ -90,14 +95,18 @@ namespace ShareNest
 
         private void BuildHome(bool dark)
         {
-            _statusOnColor = dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
+            _showingHistory = false;
+            _historyList = null;
+            _dashboardSummary = null;
+            _connectionsSummary = null;
+            _statusOnColor = GetAccentColor(dark);
             _statusOffColor = dark ? unchecked((int)0xFFB9C4BD) : unchecked((int)0xFF6E7B73);
             int background = dark ? unchecked((int)0xFF111714) : unchecked((int)0xFFF5F7F4);
             int surface = dark ? unchecked((int)0xFF1D2621) : unchecked((int)0xFFFFFFFF);
             int text = dark ? unchecked((int)0xFFF0F3F1) : unchecked((int)0xFF17231D);
             int muted = dark ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73);
-            int green = unchecked((int)0xFF176B4A);
-            int paleGreen = dark ? unchecked((int)0xFF23372D) : unchecked((int)0xFFE6F2EA);
+            int green = GetAccentColor(dark);
+            int paleGreen = GetAccentSoftColor(dark);
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -120,6 +129,7 @@ namespace ShareNest
             var brand = new LinearLayout(this) { Orientation = Orientation.Vertical };
             brand.SetPadding(Dp(8), 0, 0, 0);
             var title = new TextView(this) { Text = AppName, TextSize = 20 };
+            _name = title;
             title.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             title.SetTextColor(new Android.Graphics.Color(text));
             brand.AddView(title);
@@ -228,13 +238,54 @@ namespace ShareNest
             connectionTip.AddView(tipCopy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
             page.AddView(connectionTip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(72)));
 
+            AddGap(page, 12);
+            var dashboard = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            dashboard.SetPadding(Dp(16), Dp(14), Dp(16), Dp(14));
+            dashboard.Background = RoundedBackground(surface, border);
+            var dashboardHeader = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            dashboardHeader.SetGravity(GravityFlags.CenterVertical);
+            var dashboardTitle = new TextView(this) { Text = "Live overview", TextSize = 14 };
+            dashboardTitle.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            dashboardTitle.SetTextColor(new Android.Graphics.Color(text));
+            dashboardHeader.AddView(dashboardTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            var historyButton = new TextView(this) { Text = "Recent activity  ›", TextSize = 11 };
+            historyButton.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            historyButton.SetTextColor(new Android.Graphics.Color(green));
+            historyButton.Click += (s, e) => ShowTransferHistory(Preferences.GetBoolean(KeyDark, false));
+            dashboardHeader.AddView(historyButton);
+            dashboard.AddView(dashboardHeader);
+            AddGap(dashboard, 8);
+            _dashboardSummary = new TextView(this) { Text = "Checking services…", TextSize = 12 };
+            _dashboardSummary.SetTextColor(new Android.Graphics.Color(text));
+            dashboard.AddView(_dashboardSummary);
+            _connectionsSummary = new TextView(this) { Text = "Checking connected devices…", TextSize = 10 };
+            _connectionsSummary.SetTextColor(new Android.Graphics.Color(muted));
+            dashboard.AddView(_connectionsSummary);
+            AddGap(dashboard, 10);
+            var dashboardActions = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            dashboardActions.SetGravity(GravityFlags.CenterVertical);
+            var copyAddresses = new TextView(this) { Text = "Copy active addresses", TextSize = 11, Gravity = GravityFlags.Center };
+            copyAddresses.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            copyAddresses.SetTextColor(new Android.Graphics.Color(green));
+            copyAddresses.Background = RoundedBackground(paleGreen, border, 12);
+            copyAddresses.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+            copyAddresses.Click += (s, e) => CopyShareAddresses();
+            dashboardActions.AddView(copyAddresses, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
+            var viewHistory = new TextView(this) { Text = "Transfer history", TextSize = 11, Gravity = GravityFlags.Center };
+            viewHistory.SetTextColor(new Android.Graphics.Color(text));
+            viewHistory.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+            viewHistory.Click += (s, e) => ShowTransferHistory(Preferences.GetBoolean(KeyDark, false));
+            dashboardActions.AddView(viewHistory, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
+            dashboard.AddView(dashboardActions);
+            page.AddView(dashboard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+
             SetContentView(scroll);
             RefreshUi();
         }
 
         private void StyleSwitch(Android.Widget.Switch toggle, bool dark)
         {
-            int accent = dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
+            int accent = GetAccentColor(dark);
             int inactiveTrack = dark ? unchecked((int)0xFF39453E) : unchecked((int)0xFFE6EBE6);
             int inactiveThumb = dark ? unchecked((int)0xFFCAD3CC) : unchecked((int)0xFFFFFFFF);
             int[][] states = new int[][]
@@ -264,7 +315,7 @@ namespace ShareNest
 
             var icon = new TextView(this) { Text = iconText, TextSize = 16, Gravity = GravityFlags.Center };
             icon.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
-            int accent = dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
+            int accent = GetAccentColor(dark);
             icon.SetTextColor(new Android.Graphics.Color(accent));
             icon.Background = RoundedBackground(dark ? unchecked((int)0xFF23372D) : unchecked((int)0xFFF0F5F1), 0, 13);
             card.AddView(icon, new LinearLayout.LayoutParams(Dp(40), Dp(40)));
@@ -367,12 +418,17 @@ namespace ShareNest
 
         private void RefreshUi()
         {
-            if (_name == null) return;
             if (Looper.MyLooper() != Looper.MainLooper)
             {
                 RunOnUiThread(RefreshUi);
                 return;
             }
+            if (_showingHistory)
+            {
+                RefreshHistoryList();
+                return;
+            }
+            if (_name == null) return;
             _service?.RefreshNetworkAddress();
             string appName = AppName;
             if (_name.Text != appName) _name.Text = appName;
@@ -392,6 +448,22 @@ namespace ShareNest
             UpdateProtocolStatus(1, ftp, ip, "ftp://" + ip + ":" + FtpServerManager.Port);
             UpdateProtocolStatus(2, upnp, ip, "Discoverable on Wi-Fi");
             UpdateProtocolStatus(3, http, ip, "http://" + ip + ":" + HttpFileServer.Port);
+            if (_dashboardSummary != null)
+            {
+                int activeCount = (smb ? 1 : 0) + (ftp ? 1 : 0) + (upnp ? 1 : 0) + (http ? 1 : 0);
+                _dashboardSummary.Text = activeCount + " of 4 services active";
+            }
+            if (_connectionsSummary != null)
+            {
+                if (_service == null || !_service.NetworkAvailable)
+                    _connectionsSummary.Text = "Waiting for local network · reconnect to resume discovery";
+                else
+                {
+                    int connectionCount = 0;
+                    try { connectionCount = _service.GetConnections().Count; } catch { }
+                    _connectionsSummary.Text = connectionCount + (connectionCount == 1 ? " SMB connection" : " SMB connections");
+                }
+            }
         }
 
         private void UpdateProtocolStatus(int index, bool running, string ip, string address)
@@ -439,6 +511,10 @@ namespace ShareNest
 
         private void BuildSettings(bool dark)
         {
+            _showingHistory = false;
+            _historyList = null;
+            _dashboardSummary = null;
+            _connectionsSummary = null;
             _name = null;
             _ip = null;
             _protocolStatus = new TextView[4];
@@ -446,8 +522,8 @@ namespace ShareNest
             int surface = dark ? unchecked((int)0xFF1D2621) : unchecked((int)0xFFFFFFFF);
             int text = dark ? unchecked((int)0xFFF0F3F1) : unchecked((int)0xFF17231D);
             int muted = dark ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73);
-            int green = dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
-            int pale = dark ? unchecked((int)0xFF23372D) : unchecked((int)0xFFE6F2EA);
+            int green = GetAccentColor(dark);
+            int pale = GetAccentSoftColor(dark);
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -531,6 +607,18 @@ namespace ShareNest
             themeOptions.AddView(darkOption, new LinearLayout.LayoutParams(Dp(70), Dp(28)));
             themeRow.AddView(themeOptions);
             appearance.AddView(themeRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(44)));
+            AddGap(appearance, 10);
+            var accentRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            accentRow.SetGravity(GravityFlags.CenterVertical);
+            var accentLabel = new TextView(this) { Text = "Accent", TextSize = 13 };
+            accentLabel.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            accentLabel.SetTextColor(new Android.Graphics.Color(text));
+            accentRow.AddView(accentLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            string selectedAccent = Preferences.GetString(KeyAccent, "green");
+            AddAccentOption(accentRow, "Green", "green", selectedAccent, dark, surface, border);
+            AddAccentOption(accentRow, "Cyan", "cyan", selectedAccent, dark, surface, border);
+            AddAccentOption(accentRow, "Violet", "violet", selectedAccent, dark, surface, border);
+            appearance.AddView(accentRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(42)));
             page.AddView(appearance);
             AddGap(page, 16);
 
@@ -589,11 +677,25 @@ namespace ShareNest
             page.AddView(credentials);
             AddGap(page, 20);
 
-            var note = new TextView(this) { Text = "Credentials are stored on this device.", TextSize = 11, Gravity = GravityFlags.CenterVertical };
+            if (SmbService.ConfiguredPassword == SmbService.DefaultPassword)
+            {
+                var securityWarning = new TextView(this)
+                {
+                    Text = "Security warning: the default password is widely known. Change it before enabling SMB or FTP.",
+                    TextSize = 11
+                };
+                securityWarning.SetTextColor(new Android.Graphics.Color(unchecked((int)0xFFB54735)));
+                securityWarning.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+                securityWarning.Background = RoundedBackground(dark ? unchecked((int)0xFF382720) : unchecked((int)0xFFFFF0E8), border);
+                page.AddView(securityWarning, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+                AddGap(page, 10);
+            }
+
+            var note = new TextView(this) { Text = "App-private credentials · Share only on trusted Wi-Fi. HTTP is read-only, but not password-protected.", TextSize = 10, Gravity = GravityFlags.CenterVertical };
             note.SetPadding(Dp(12), 0, Dp(12), 0);
             note.SetTextColor(new Android.Graphics.Color(green));
             note.Background = RoundedBackground(pale, pale);
-            page.AddView(note, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(48)));
+            page.AddView(note, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(58)));
             SetContentView(scroll);
         }
 
@@ -666,7 +768,21 @@ namespace ShareNest
                 InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextVariationPassword
             };
             password.SetSingleLine(true);
-            body.AddView(password);
+            var passwordRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            passwordRow.SetGravity(GravityFlags.CenterVertical);
+            passwordRow.AddView(password, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            var reveal = new TextView(this) { Text = "Show", TextSize = 12, Gravity = GravityFlags.Center };
+            reveal.SetPadding(Dp(10), Dp(8), Dp(10), Dp(8));
+            reveal.Click += (s, e) =>
+            {
+                bool visible = (password.InputType & Android.Text.InputTypes.TextVariationVisiblePassword) == Android.Text.InputTypes.TextVariationVisiblePassword;
+                password.InputType = Android.Text.InputTypes.ClassText
+                    | (visible ? Android.Text.InputTypes.TextVariationPassword : Android.Text.InputTypes.TextVariationVisiblePassword);
+                reveal.Text = visible ? "Show" : "Hide";
+                password.SetSelection(password.Text?.Length ?? 0);
+            };
+            passwordRow.AddView(reveal);
+            body.AddView(passwordRow);
             new AlertDialog.Builder(this)
                 .SetTitle("Access credentials")
                 .SetView(body)
@@ -699,6 +815,218 @@ namespace ShareNest
                     BuildSettings(Preferences.GetBoolean(KeyDark, false));
                 })
                 .Show();
+        }
+
+        private void AddAccentOption(LinearLayout parent, string label, string value, string selected, bool dark, int surface, int border)
+        {
+            bool isSelected = string.Equals(value, selected, StringComparison.OrdinalIgnoreCase);
+            var option = new TextView(this) { Text = label, TextSize = 10, Gravity = GravityFlags.Center };
+            int muted = dark ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73);
+            option.SetTextColor(new Android.Graphics.Color(isSelected ? GetAccentColor(dark) : muted));
+            option.Background = RoundedBackground(isSelected ? GetAccentSoftColor(dark) : surface, isSelected ? GetAccentColor(dark) : border, 12);
+            option.Click += (s, e) =>
+            {
+                Preferences.Edit().PutString(KeyAccent, value).Apply();
+                BuildSettings(Preferences.GetBoolean(KeyDark, dark));
+            };
+            var lp = new LinearLayout.LayoutParams(Dp(58), Dp(30));
+            lp.LeftMargin = Dp(4);
+            parent.AddView(option, lp);
+        }
+
+        private int GetAccentColor(bool dark)
+        {
+            string accent = Preferences.GetString(KeyAccent, "green");
+            if (string.Equals(accent, "cyan", StringComparison.OrdinalIgnoreCase))
+                return Android.Graphics.Color.ParseColor(dark ? "#70DDF5" : "#007F99");
+            if (string.Equals(accent, "violet", StringComparison.OrdinalIgnoreCase))
+                return Android.Graphics.Color.ParseColor(dark ? "#C5A7FF" : "#6941C6");
+            return dark ? unchecked((int)0xFF78CDA2) : unchecked((int)0xFF176B4A);
+        }
+
+        private int GetAccentSoftColor(bool dark)
+        {
+            string accent = Preferences.GetString(KeyAccent, "green");
+            if (string.Equals(accent, "cyan", StringComparison.OrdinalIgnoreCase))
+                return Android.Graphics.Color.ParseColor(dark ? "#1C3540" : "#E2F7FC");
+            if (string.Equals(accent, "violet", StringComparison.OrdinalIgnoreCase))
+                return Android.Graphics.Color.ParseColor(dark ? "#302742" : "#F0E9FF");
+            return dark ? unchecked((int)0xFF23372D) : unchecked((int)0xFFE6F2EA);
+        }
+
+        private void CopyShareAddresses()
+        {
+            string ip = _service?.LanIpv4;
+            if (string.IsNullOrWhiteSpace(ip))
+            {
+                Toast.MakeText(this, "Connect to Wi-Fi first.", ToastLength.Short).Show();
+                return;
+            }
+            var links = new System.Text.StringBuilder();
+            if (_service?.IsSmbRunning == true) links.AppendLine("SMB: smb://" + ip + ":" + SmbService.ConfiguredPort);
+            if (_service?.IsFtpRunning == true) links.AppendLine("FTP: ftp://" + ip + ":" + FtpServerManager.Port);
+            if (_service?.IsHttpRunning == true) links.AppendLine("HTTP: http://" + ip + ":" + HttpFileServer.Port);
+            if (_service?.IsDlnaRunning == true) links.AppendLine("UPnP/DLNA: discoverable on the same Wi-Fi");
+            if (links.Length == 0)
+            {
+                Toast.MakeText(this, "Start a sharing service first.", ToastLength.Short).Show();
+                return;
+            }
+            var clipboard = (Android.Content.ClipboardManager)GetSystemService(ClipboardService);
+            if (clipboard != null) clipboard.PrimaryClip = ClipData.NewPlainText("ShareNest addresses", links.ToString().Trim());
+            Toast.MakeText(this, "Active addresses copied.", ToastLength.Short).Show();
+        }
+
+        private void ShowTransferHistory(bool dark)
+        {
+            _showingHistory = true;
+            _name = null;
+            _ip = null;
+            _protocolStatus = new TextView[4];
+            _dashboardSummary = null;
+            _connectionsSummary = null;
+            int background = dark ? unchecked((int)0xFF111714) : unchecked((int)0xFFF5F7F4);
+            int surface = dark ? unchecked((int)0xFF1D2621) : unchecked((int)0xFFFFFFFF);
+            int text = dark ? unchecked((int)0xFFF0F3F1) : unchecked((int)0xFF17231D);
+            int muted = dark ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73);
+            int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
+            int accent = GetAccentColor(dark);
+            var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            page.SetPadding(Dp(24), Dp(24), Dp(24), Dp(24));
+            page.SetBackgroundColor(new Android.Graphics.Color(background));
+            ApplySystemBars(background, dark);
+            var scroll = new ScrollView(this) { FillViewport = true };
+            scroll.AddView(page);
+            var header = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            header.SetGravity(GravityFlags.CenterVertical);
+            var back = new TextView(this) { Text = "‹", TextSize = 28, Gravity = GravityFlags.Center };
+            back.SetTextColor(new Android.Graphics.Color(text));
+            back.Background = RoundedBackground(surface, border);
+            back.Click += (s, e) => BuildHome(Preferences.GetBoolean(KeyDark, false));
+            header.AddView(back, new LinearLayout.LayoutParams(Dp(40), Dp(40)));
+            var title = new TextView(this) { Text = "Recent transfers", TextSize = 21 };
+            title.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            title.SetTextColor(new Android.Graphics.Color(text));
+            var titleParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+            titleParams.LeftMargin = Dp(12);
+            header.AddView(title, titleParams);
+            var clear = new TextView(this) { Text = "Clear", TextSize = 12, Gravity = GravityFlags.Center };
+            clear.SetTextColor(new Android.Graphics.Color(accent));
+            clear.Click += (s, e) => new AlertDialog.Builder(this)
+                .SetTitle("Clear transfer history?")
+                .SetMessage("Completed and interrupted transfer records will be removed.")
+                .SetNegativeButton("Cancel", (sender, args) => { })
+                .SetPositiveButton("Clear", (sender, args) => { TransferHistory.Clear(); RefreshHistoryList(); })
+                .Show();
+            header.AddView(clear);
+            page.AddView(header);
+            AddGap(page, 12);
+            var hint = new TextView(this)
+            {
+                Text = "HTTP downloads show live progress and average speed. SMB file reads/writes are recorded on close. Tap an interrupted HTTP item to retry in your browser.",
+                TextSize = 11
+            };
+            hint.SetTextColor(new Android.Graphics.Color(muted));
+            page.AddView(hint);
+            AddGap(page, 14);
+            _historyList = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            page.AddView(_historyList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+            SetContentView(scroll);
+            RefreshHistoryList();
+        }
+
+        private void RefreshHistoryList()
+        {
+            if (_historyList == null) return;
+            _historyList.RemoveAllViews();
+            var entries = TransferHistory.GetRecent(30);
+            if (entries.Count == 0)
+            {
+                bool darkEmpty = Preferences.GetBoolean(KeyDark, false);
+                var empty = new TextView(this) { Text = "No transfers yet. Download a file over HTTP or access files over SMB to see activity here.", TextSize = 12 };
+                empty.SetPadding(Dp(16), Dp(18), Dp(16), Dp(18));
+                empty.SetTextColor(new Android.Graphics.Color(darkEmpty ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73)));
+                empty.Background = RoundedBackground(darkEmpty ? unchecked((int)0xFF1D2621) : unchecked((int)0xFFFFFFFF), unchecked((int)0xFFE6EBE6));
+                _historyList.AddView(empty);
+                return;
+            }
+            bool dark = Preferences.GetBoolean(KeyDark, false);
+            int surface = dark ? unchecked((int)0xFF1D2621) : unchecked((int)0xFFFFFFFF);
+            int textColor = dark ? unchecked((int)0xFFF0F3F1) : unchecked((int)0xFF17231D);
+            int muted = dark ? unchecked((int)0xFFABB7AF) : unchecked((int)0xFF6E7B73);
+            int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
+            foreach (var entry in entries)
+            {
+                var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
+                card.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
+                card.Background = RoundedBackground(surface, border, 14);
+                var file = new TextView(this) { Text = entry.FileName, TextSize = 13 };
+                file.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+                file.SetTextColor(new Android.Graphics.Color(textColor));
+                card.AddView(file);
+                string detail = entry.Protocol + " · " + entry.Status + " · " + FormatTransferBytes(entry.BytesTransferred);
+                if (entry.Status == "In progress") detail += " / " + FormatTransferBytes(entry.TotalBytes) + " · " + entry.ProgressPercent + "%";
+                if (entry.BytesPerSecond > 0) detail += " · " + FormatTransferRate(entry.BytesPerSecond);
+                if (entry.DurationMs > 0) detail += " · " + (entry.DurationMs / 1000.0).ToString("0.0") + " s";
+                var metadata = new TextView(this) { Text = detail, TextSize = 10 };
+                metadata.SetTextColor(new Android.Graphics.Color(muted));
+                card.AddView(metadata);
+                if (!string.IsNullOrWhiteSpace(entry.Detail))
+                {
+                    var reason = new TextView(this) { Text = entry.Detail, TextSize = 10 };
+                    reason.SetTextColor(new Android.Graphics.Color(muted));
+                    card.AddView(reason);
+                }
+                bool retryable = entry.Protocol == "HTTP" && (entry.Status == "Interrupted" || entry.Status == "Failed");
+                if (retryable)
+                {
+                    var retry = new TextView(this) { Text = "Open download again  ›", TextSize = 11 };
+                    retry.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+                    retry.SetTextColor(new Android.Graphics.Color(GetAccentColor(dark)));
+                    card.AddView(retry);
+                    card.Click += (s, e) => RetryTransfer(entry);
+                }
+                var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                lp.BottomMargin = Dp(8);
+                _historyList.AddView(card, lp);
+            }
+        }
+
+        private void RetryTransfer(TransferHistoryEntry entry)
+        {
+            if (entry == null || entry.Protocol != "HTTP" || (entry.Status != "Interrupted" && entry.Status != "Failed")) return;
+            string root = SmbService.ShareRoot;
+            string target = Path.GetFullPath(Path.Combine(root, (entry.RelativePath ?? "").Replace('/', Path.DirectorySeparatorChar)));
+            string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!target.StartsWith(prefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+                || !File.Exists(target))
+            {
+                Toast.MakeText(this, "That file is no longer in the shared folder.", ToastLength.Short).Show();
+                return;
+            }
+            string ip = _service?.LanIpv4;
+            if (string.IsNullOrWhiteSpace(ip) || !HttpFileServer.Running)
+            {
+                Toast.MakeText(this, "Start HTTP sharing and connect to Wi-Fi before retrying.", ToastLength.Short).Show();
+                return;
+            }
+            string url = "http://" + ip + ":" + HttpFileServer.Port + "/?path=" + Uri.EscapeDataString(entry.RelativePath ?? "");
+            try { StartActivity(new Intent(Intent.ActionView, Android.Net.Uri.Parse(url))); }
+            catch (Exception ex) { Toast.MakeText(this, "Could not open download: " + ex.Message, ToastLength.Long).Show(); }
+        }
+
+        private string FormatTransferBytes(long bytes)
+        {
+            if (bytes >= 1024L * 1024L) return (bytes / (1024.0 * 1024.0)).ToString("0.0") + " MB";
+            if (bytes >= 1024L) return (bytes / 1024.0).ToString("0.0") + " KB";
+            return Math.Max(0, bytes) + " B";
+        }
+
+        private string FormatTransferRate(double bytesPerSecond)
+        {
+            if (bytesPerSecond >= 1024.0 * 1024.0) return (bytesPerSecond / (1024.0 * 1024.0)).ToString("0.0") + " MB/s";
+            if (bytesPerSecond >= 1024.0) return (bytesPerSecond / 1024.0).ToString("0.0") + " KB/s";
+            return Math.Max(0, bytesPerSecond).ToString("0") + " B/s";
         }
 
         private void SetTheme(bool dark)
