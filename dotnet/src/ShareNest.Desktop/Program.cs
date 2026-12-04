@@ -63,7 +63,8 @@ namespace ShareNest
                         var shares = new SMBShareCollection();
                         shares.Add(new FileSystemShare("ShareNest", new AndroidFileSystemAdapter(backend)));
                         var provider = new GSSProvider(new IndependentNTLMAuthenticationProvider(
-                            () => password, 5, TimeSpan.FromMinutes(5)));
+                            requestedUser => string.Equals(requestedUser, username, StringComparison.OrdinalIgnoreCase) ? password : null,
+                            5, TimeSpan.FromMinutes(5)));
                         _smb = new PortableSmbServer(shares, provider);
                         _smb.StartOnPort(IPAddress.Any, SMBTransportType.DirectTCPTransport, smbPort,
                             enableSMB1: false, enableSMB2: true, enableSMB3: true,
