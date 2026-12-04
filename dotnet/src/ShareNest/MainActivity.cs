@@ -918,7 +918,8 @@ namespace ShareNest
             {
                 var qr = QrCode.EncodeText(address, QrCode.Ecc.Medium);
                 byte[] png = qr.ToPngBitmap(4, 6, 0x176B4A, 0xFFFFFF);
-                using (var bitmap = Android.Graphics.BitmapFactory.DecodeByteArray(png, 0, png.Length))
+                var bitmap = Android.Graphics.BitmapFactory.DecodeByteArray(png, 0, png.Length);
+                if (bitmap == null) throw new InvalidOperationException("Could not decode QR image.");
                 {
                     var content = new LinearLayout(this) { Orientation = Orientation.Vertical };
                     content.SetGravity(GravityFlags.CenterHorizontal);
@@ -946,7 +947,6 @@ namespace ShareNest
                             Toast.MakeText(this, "Address copied.", ToastLength.Short).Show();
                         })
                         .Create();
-                    dialog.SetOnDismissListener(new DialogDismissListener(() => image.SetImageDrawable(null)));
                     dialog.Show();
                 }
             }
@@ -957,14 +957,7 @@ namespace ShareNest
             }
         }
 
-        private sealed class DialogDismissListener : Java.Lang.Object, IDialogInterfaceOnDismissListener
-        {
-            private readonly Action _onDismiss;
-            public DialogDismissListener(Action onDismiss) { _onDismiss = onDismiss; }
-            public void OnDismiss(IDialogInterface dialog) { _onDismiss?.Invoke(); }
-        }
-
-        private void ShowTransferHistory(bool dark)
+remove custom dismiss listener        private void ShowTransferHistory(bool dark)
         {
             _showingHistory = true;
             _name = null;
