@@ -15,8 +15,7 @@ namespace ShareNest
         private static readonly object Gate = new object();
         private static TcpListener _listener;
         private static CancellationTokenSource _stop;
-        private static string _root;
-
+        
         public static bool Running { get { lock (Gate) return _listener != null; } }
 
         public static void Start(string root)
@@ -25,7 +24,7 @@ namespace ShareNest
             {
                 if (_listener != null) return;
                 Directory.CreateDirectory(root);
-                _root = Path.GetFullPath(root);
+                string shareRoot = Path.GetFullPath(root);
                 var listener = new TcpListener(IPAddress.Any, Port);
                 listener.Start(16);
                 _stop = new CancellationTokenSource();
@@ -45,8 +44,7 @@ namespace ShareNest
                 try { _stop.Dispose(); } catch { }
                 _listener = null;
                 _stop = null;
-                _root = null;
-            }
+                            }
         }
 
         private static async Task AcceptLoop(TcpListener listener, CancellationToken token)
@@ -57,7 +55,7 @@ namespace ShareNest
                 try
                 {
                     client = await listener.AcceptTcpClientAsync(token).ConfigureAwait(false);
-                    _ = Task.Run(() => HandleClient(client, token), token);
+                    _ = Task.Run(() => HandleClient(client, token, shareRoot), token);
                 }
                 catch (OperationCanceledException) { break; }
                 catch (ObjectDisposedException) { break; }
@@ -65,7 +63,7 @@ namespace ShareNest
             }
         }
 
-        private static async Task HandleClient(TcpClient client, CancellationToken token)
+        private static async Task HandleClient(TcpClient client, CancellationToken token, string root)
         {
             using (client)
             {
@@ -96,8 +94,6 @@ namespace ShareNest
                         string relative = QueryValue(query, "path");
                         if (rawPath != "/" && !rawPath.StartsWith("/?")) relative = Uri.UnescapeDataString(rawPath.TrimStart('/'));
                         relative = Uri.UnescapeDataString(relative ?? string.Empty).Replace('/', Path.DirectorySeparatorChar);
-                        string root = _root;
-                        if (string.IsNullOrEmpty(root)) { await WriteError(stream, 503, "Unavailable").ConfigureAwait(false); return; }
                         string target = Path.GetFullPath(Path.Combine(root, relative));
                         string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
                             + Path.DirectorySeparatorChar;
