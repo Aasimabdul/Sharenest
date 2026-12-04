@@ -957,7 +957,7 @@ namespace ShareNest
             }
         }
 
-remove custom dismiss listener        private void ShowTransferHistory(bool dark)
+        private void ShowTransferHistory(bool dark)
         {
             _showingHistory = true;
             _name = null;
