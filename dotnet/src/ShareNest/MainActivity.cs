@@ -46,6 +46,8 @@ namespace ShareNest
         private SmbService _service;
         private bool _bound;
         private string _pendingProtocolKey;
+        private string _pendingFolderPreferenceKey;
+        private bool _folderPickerReturnHome;
         private bool _suppressToggleEvents;
         private readonly Handler _handler = new Handler(Looper.MainLooper);
         private readonly RefreshTask _refresh = new RefreshTask();
@@ -111,7 +113,8 @@ namespace ShareNest
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            int horizontalPadding = Resources.Configuration.ScreenWidthDp < 380 ? 16 : 22;
+            int screenWidth = Resources.Configuration.ScreenWidthDp;
+            int horizontalPadding = screenWidth < 380 ? 16 : screenWidth >= 600 ? 48 : 22;
             page.SetPadding(Dp(horizontalPadding), Dp(20), Dp(horizontalPadding), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
             ApplySystemBars(background, dark);
@@ -213,16 +216,24 @@ namespace ShareNest
             page.AddView(sectionHint);
             AddGap(page, 12);
 
-            AddProtocolRow(page, surface, text, muted, border, "SMB / Samba", SmbService.KeySmbEnabled, "S", 0, dark);
-            AddProtocolRow(page, surface, text, muted, border, "FTP", SmbService.KeyFtpEnabled, "F", 1, dark);
-            AddProtocolRow(page, surface, text, muted, border, "UPnP / DLNA", SmbService.KeyDlnaEnabled, "U", 2, dark);
-            AddProtocolRow(page, surface, text, muted, border, "HTTP", SmbService.KeyHttpEnabled, "H", 3, dark);
+            AddProtocolRow(page, surface, text, muted, border, "SMB / Samba", SmbService.KeySmbEnabled, "▤", 0, dark);
+            AddProtocolFolderRow(page, "SMB", SmbService.KeyShareRoot, surface, text, muted, border, dark);
+            AddProtocolRow(page, surface, text, muted, border, "FTP", SmbService.KeyFtpEnabled, "⇄", 1, dark);
+            AddProtocolFolderRow(page, "FTP", SmbService.KeyFtpShareRoot, surface, text, muted, border, dark);
+            AddProtocolRow(page, surface, text, muted, border, "UPnP / DLNA", SmbService.KeyDlnaEnabled, "◉", 2, dark);
+            AddProtocolFolderRow(page, "DLNA", SmbService.KeyDlnaShareRoot, surface, text, muted, border, dark);
+            AddProtocolRow(page, surface, text, muted, border, "HTTP", SmbService.KeyHttpEnabled, "↗", 3, dark);
+            AddProtocolFolderRow(page, "HTTP", SmbService.KeyHttpShareRoot, surface, text, muted, border, dark);
 
             AddGap(page, 6);
             var connectionTip = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             connectionTip.SetGravity(GravityFlags.CenterVertical);
             connectionTip.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
             connectionTip.Background = RoundedBackground(paleGreen, border, 16);
+            connectionTip.Clickable = true;
+            connectionTip.Focusable = true;
+            connectionTip.ContentDescription = "Connection help. Tap for setup instructions.";
+            connectionTip.Click += (s, e) => ShowConnectionGuide();
             var tipIcon = new TextView(this) { Text = "i", TextSize = 17, Gravity = GravityFlags.Center };
             tipIcon.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             tipIcon.SetTextColor(new Android.Graphics.Color(Android.Graphics.Color.ParseColor("#FFFFFF")));
@@ -266,18 +277,31 @@ namespace ShareNest
             AddGap(dashboard, 10);
             var dashboardActions = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             dashboardActions.SetGravity(GravityFlags.CenterVertical);
-            var copyAddresses = new TextView(this) { Text = "Copy active addresses", TextSize = 11, Gravity = GravityFlags.Center };
+            var copyAddresses = new TextView(this) { Text = "Addresses", TextSize = 11, Gravity = GravityFlags.Center, ContentDescription = "Copy active sharing addresses" };
             copyAddresses.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             copyAddresses.SetTextColor(new Android.Graphics.Color(green));
             copyAddresses.Background = RoundedBackground(paleGreen, border, 12);
-            copyAddresses.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+            copyAddresses.SetPadding(Dp(4), Dp(10), Dp(4), Dp(10));
             copyAddresses.Click += (s, e) => CopyShareAddresses();
-            dashboardActions.AddView(copyAddresses, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
-            var qrButton = new TextView(this) { Text = "Connection QR", TextSize = 11, Gravity = GravityFlags.Center };
+            var addressActionParams = new LinearLayout.LayoutParams(0, Dp(44), 1f);
+            addressActionParams.RightMargin = Dp(6);
+            dashboardActions.AddView(copyAddresses, addressActionParams);
+            var qrButton = new TextView(this) { Text = "QR code", TextSize = 11, Gravity = GravityFlags.Center, ContentDescription = "Show connection QR code" };
+            qrButton.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             qrButton.SetTextColor(new Android.Graphics.Color(text));
-            qrButton.SetPadding(Dp(12), Dp(10), Dp(12), Dp(10));
+            qrButton.Background = RoundedBackground(surface, border, 12);
+            qrButton.SetPadding(Dp(4), Dp(10), Dp(4), Dp(10));
             qrButton.Click += (s, e) => ShowConnectionQr();
-            dashboardActions.AddView(qrButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(38)));
+            var qrActionParams = new LinearLayout.LayoutParams(0, Dp(44), 1f);
+            qrActionParams.RightMargin = Dp(6);
+            dashboardActions.AddView(qrButton, qrActionParams);
+            var diagnosticsButton = new TextView(this) { Text = "Diagnostics", TextSize = 11, Gravity = GravityFlags.Center, ContentDescription = "View service diagnostics" };
+            diagnosticsButton.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            diagnosticsButton.SetTextColor(new Android.Graphics.Color(text));
+            diagnosticsButton.Background = RoundedBackground(surface, border, 12);
+            diagnosticsButton.SetPadding(Dp(4), Dp(10), Dp(4), Dp(10));
+            diagnosticsButton.Click += (s, e) => ShowDiagnostics();
+            dashboardActions.AddView(diagnosticsButton, new LinearLayout.LayoutParams(0, Dp(44), 1f));
             dashboard.AddView(dashboardActions);
             page.AddView(dashboard, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
@@ -315,7 +339,7 @@ namespace ShareNest
             card.SetPadding(Dp(12), Dp(12), Dp(12), Dp(12));
             card.Background = RoundedBackground(surface, border);
 
-            var icon = new TextView(this) { Text = iconText, TextSize = 16, Gravity = GravityFlags.Center };
+            var icon = new TextView(this) { Text = iconText, TextSize = 19, Gravity = GravityFlags.Center, ContentDescription = title + " service icon" };
             icon.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             int accent = GetAccentColor(dark);
             icon.SetTextColor(new Android.Graphics.Color(accent));
@@ -333,7 +357,7 @@ namespace ShareNest
             labels.AddView(_protocolStatus[index]);
             card.AddView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
-            var toggle = new Android.Widget.Switch(this) { Checked = Preferences.GetBoolean(key, false) };
+            var toggle = new Android.Widget.Switch(this) { Checked = Preferences.GetBoolean(key, false), ContentDescription = "Enable or disable " + title };
             StyleSwitch(toggle, dark);
             toggle.CheckedChange += (s, e) => { if (!_suppressToggleEvents) OnProtocolChanged(key, e.IsChecked); };
             switch (index)
@@ -344,9 +368,56 @@ namespace ShareNest
                 default: _http = toggle; break;
             }
             card.AddView(toggle);
-            var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(76));
+            var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(80));
             lp.BottomMargin = Dp(10);
             parent.AddView(card, lp);
+        }
+
+        private void AddProtocolFolderRow(LinearLayout parent, string protocol, string preferenceKey, int surface, int textColor, int mutedColor, int border, bool dark)
+        {
+            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            row.SetGravity(GravityFlags.CenterVertical);
+            row.SetPadding(Dp(12), Dp(5), Dp(10), Dp(5));
+            row.Background = RoundedBackground(surface, border, 12);
+            var labels = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            var heading = new TextView(this) { Text = protocol + " folder", TextSize = 10 };
+            heading.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            heading.SetTextColor(new Android.Graphics.Color(mutedColor));
+            labels.AddView(heading);
+            var path = new TextView(this) { Text = GetFolderDisplayName(GetProtocolFolder(preferenceKey)), TextSize = 11, Ellipsize = Android.Text.TextUtils.TruncateAt.Middle };
+            path.SetSingleLine(true);
+            path.SetTextColor(new Android.Graphics.Color(textColor));
+            labels.AddView(path);
+            row.AddView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
+            var choose = new TextView(this) { Text = "Change", TextSize = 11, Gravity = GravityFlags.Center, ContentDescription = "Choose " + protocol + " shared folder" };
+            choose.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
+            choose.SetTextColor(new Android.Graphics.Color(GetAccentColor(dark)));
+            choose.SetPadding(Dp(10), Dp(8), Dp(10), Dp(8));
+            choose.Click += (s, e) => OpenFolderPicker(preferenceKey);
+            row.AddView(choose, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(36)));
+            row.Click += (s, e) => OpenFolderPicker(preferenceKey);
+            parent.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(52)));
+            AddGap(parent, 8);
+        }
+
+        private string GetProtocolFolder(string preferenceKey)
+        {
+            if (preferenceKey == SmbService.KeyShareRoot) return SmbService.ShareRoot;
+            if (preferenceKey == SmbService.KeyFtpShareRoot) return SmbService.FtpShareRoot;
+            if (preferenceKey == SmbService.KeyHttpShareRoot) return SmbService.HttpShareRoot;
+            if (preferenceKey == SmbService.KeyDlnaShareRoot) return SmbService.DlnaShareRoot;
+            return SmbService.ShareRoot;
+        }
+
+        private string GetFolderDisplayName(string folder)
+        {
+            string storageRoot = Android.OS.Environment.ExternalStorageDirectory?.AbsolutePath ?? "/storage/emulated/0";
+            try
+            {
+                string relative = Path.GetRelativePath(Path.GetFullPath(storageRoot), Path.GetFullPath(folder));
+                return relative == "." ? "Internal storage" : relative.Replace(Path.DirectorySeparatorChar, '/');
+            }
+            catch { return folder ?? "Internal storage"; }
         }
 
         private void OnProtocolChanged(string key, bool enabled)
@@ -529,7 +600,8 @@ namespace ShareNest
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            int horizontalPadding = Resources.Configuration.ScreenWidthDp < 380 ? 16 : 22;
+            int screenWidth = Resources.Configuration.ScreenWidthDp;
+            int horizontalPadding = screenWidth < 380 ? 16 : screenWidth >= 600 ? 48 : 22;
             page.SetPadding(Dp(horizontalPadding), Dp(20), Dp(horizontalPadding), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
             ApplySystemBars(background, dark);
@@ -631,7 +703,7 @@ namespace ShareNest
             var folderRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             folderRow.SetGravity(GravityFlags.CenterVertical);
             var folderText = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            var folderTitle = new TextView(this) { Text = "Shared folder", TextSize = 14 };
+            var folderTitle = new TextView(this) { Text = "Default folder · SMB", TextSize = 14 };
             folderTitle.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             folderTitle.SetTextColor(new Android.Graphics.Color(text));
             folderText.AddView(folderTitle);
@@ -653,7 +725,7 @@ namespace ShareNest
             chooseFolder.SetTextColor(new Android.Graphics.Color(green));
             folderRow.AddView(chooseFolder);
             folderCard.AddView(folderRow);
-            var folderHint = new TextView(this) { Text = "Only this folder is shared by SMB, FTP, UPnP and HTTP.", TextSize = 10 };
+            var folderHint = new TextView(this) { Text = "FTP, HTTP and DLNA can use separate folders from the home screen.", TextSize = 10 };
             folderHint.SetTextColor(new Android.Graphics.Color(muted));
             folderCard.AddView(folderHint);
             folderCard.Click += (s, e) => OpenFolderPicker();
@@ -880,6 +952,72 @@ namespace ShareNest
             Toast.MakeText(this, "Active addresses copied.", ToastLength.Short).Show();
         }
 
+        private void ShowConnectionGuide()
+        {
+            string ip = _service?.LanIpv4;
+            var message = new System.Text.StringBuilder();
+            message.AppendLine("1. Connect your phone and the other device to the same Wi-Fi network, or connect the laptop to your phone hotspot.");
+            message.AppendLine();
+            message.AppendLine("2. Turn on the sharing protocol you need.");
+            message.AppendLine("• SMB: use a file-manager network share; port " + SmbService.ConfiguredPort + ".");
+            message.AppendLine("• FTP: use an FTP client; port " + FtpServerManager.Port + ".");
+            message.AppendLine("• HTTP: open the address in a browser; port " + HttpFileServer.Port + ".");
+            message.AppendLine("• UPnP / DLNA: discover ShareNest from a compatible media player on the same LAN.");
+            message.AppendLine();
+            message.AppendLine(string.IsNullOrWhiteSpace(ip) ? "3. Connect to Wi-Fi to see your local address." : "3. Use local address " + ip + " and the port shown below each service.");
+            message.AppendLine();
+            message.Append("Use configured credentials for SMB and FTP. Never share your password or expose these services to an untrusted network.");
+            new AlertDialog.Builder(this)
+                .SetTitle("How to connect")
+                .SetMessage(message.ToString())
+                .SetPositiveButton("View diagnostics", (s, e) => ShowDiagnostics())
+                .SetNegativeButton("Close", (s, e) => { })
+                .Show();
+        }
+
+        private void ShowDiagnostics()
+        {
+            string ip = _service?.LanIpv4;
+            var report = new System.Text.StringBuilder();
+            report.AppendLine("NETWORK");
+            report.AppendLine("Service binding: " + (_service == null ? "Not connected" : "Connected"));
+            report.AppendLine("Local network: " + ((_service?.NetworkAvailable ?? false) ? "Available" : "Unavailable"));
+            report.AppendLine("Local address: " + (string.IsNullOrWhiteSpace(ip) ? "Not available" : ip));
+            report.AppendLine();
+            report.AppendLine("SHARING SERVICES");
+            AppendDiagnostic(report, "SMB / Samba", SmbService.KeySmbEnabled, _service?.IsSmbRunning ?? false, "smb://" + (ip ?? "—") + ":" + SmbService.ConfiguredPort);
+            AppendDiagnostic(report, "FTP", SmbService.KeyFtpEnabled, _service?.IsFtpRunning ?? false, "ftp://" + (ip ?? "—") + ":" + FtpServerManager.Port);
+            AppendDiagnostic(report, "UPnP / DLNA", SmbService.KeyDlnaEnabled, _service?.IsDlnaRunning ?? false, "Discoverable on the same LAN");
+            AppendDiagnostic(report, "HTTP", SmbService.KeyHttpEnabled, _service?.IsHttpRunning ?? false, "http://" + (ip ?? "—") + ":" + HttpFileServer.Port);
+            report.AppendLine();
+            report.AppendLine("PROTOCOL FOLDERS");
+            report.AppendLine("SMB: " + SmbService.ShareRoot);
+            report.AppendLine("FTP: " + SmbService.FtpShareRoot);
+            report.AppendLine("HTTP: " + SmbService.HttpShareRoot);
+            report.Append("UPnP / DLNA: " + SmbService.DlnaShareRoot);
+            new AlertDialog.Builder(this)
+                .SetTitle("ShareNest diagnostics")
+                .SetMessage(report.ToString())
+                .SetPositiveButton("Copy report", (s, e) =>
+                {
+                    var clipboard = (Android.Content.ClipboardManager)GetSystemService(ClipboardService);
+                    if (clipboard != null) clipboard.PrimaryClip = ClipData.NewPlainText("ShareNest diagnostics", report.ToString());
+                    Toast.MakeText(this, "Diagnostics copied.", ToastLength.Short).Show();
+                })
+                .SetNegativeButton("Close", (s, e) => { })
+                .Show();
+        }
+
+        private void AppendDiagnostic(System.Text.StringBuilder report, string name, string key, bool running, string address)
+        {
+            bool enabled = SmbService.IsProtocolEnabled(key);
+            string state = running ? "RUNNING" : enabled ? "STARTING / ERROR" : "OFF";
+            report.AppendLine(name + ": " + state);
+            if (running && name != "UPnP / DLNA") report.AppendLine("  Address: " + address);
+            string error = _service?.GetProtocolError(key);
+            if (!string.IsNullOrWhiteSpace(error)) report.AppendLine("  Last error: " + error.Trim());
+        }
+
         private void ShowConnectionQr()
         {
             string ip = _service?.LanIpv4;
@@ -919,7 +1057,7 @@ namespace ShareNest
             try
             {
                 var qr = QrCode.EncodeText(address, QrCode.Ecc.Medium);
-                byte[] png = qr.ToPngBitmap(4, 6, 0x176B4A, 0xFFFFFF);
+                byte[] png = qr.ToPngBitmap(4, 6, GetAccentColor(Preferences.GetBoolean(KeyDark, false)), 0xFFFFFF);
                 var bitmap = Android.Graphics.BitmapFactory.DecodeByteArray(png, 0, png.Length);
                 if (bitmap == null) throw new InvalidOperationException("Could not decode QR image.");
                 {
@@ -974,7 +1112,8 @@ namespace ShareNest
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
             int accent = GetAccentColor(dark);
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            int horizontalPadding = Resources.Configuration.ScreenWidthDp < 380 ? 16 : 22;
+            int screenWidth = Resources.Configuration.ScreenWidthDp;
+            int horizontalPadding = screenWidth < 380 ? 16 : screenWidth >= 600 ? 48 : 22;
             page.SetPadding(Dp(horizontalPadding), Dp(20), Dp(horizontalPadding), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
             ApplySystemBars(background, dark);
@@ -1154,6 +1293,13 @@ namespace ShareNest
 
         private void OpenFolderPicker()
         {
+            OpenFolderPicker(SmbService.KeyShareRoot);
+        }
+
+        private void OpenFolderPicker(string preferenceKey)
+        {
+            _pendingFolderPreferenceKey = preferenceKey;
+            _folderPickerReturnHome = _name != null && !_showingHistory;
             try
             {
                 var intent = new Intent(Android.Content.Intent.ActionOpenDocumentTree);
@@ -1192,15 +1338,22 @@ namespace ShareNest
                 }
                 catch { }
 
-                Preferences.Edit().PutString(SmbService.KeyShareRoot, selected).Apply();
+                string preferenceKey = string.IsNullOrEmpty(_pendingFolderPreferenceKey) ? SmbService.KeyShareRoot : _pendingFolderPreferenceKey;
+                Preferences.Edit().PutString(preferenceKey, selected).Apply();
+                _pendingFolderPreferenceKey = null;
                 RefreshServicesForSelectedFolder();
-                Toast.MakeText(this, "Shared folder updated.", ToastLength.Short).Show();
+                string protocol = preferenceKey == SmbService.KeyFtpShareRoot ? "FTP"
+                    : preferenceKey == SmbService.KeyHttpShareRoot ? "HTTP"
+                    : preferenceKey == SmbService.KeyDlnaShareRoot ? "DLNA" : "SMB";
+                Toast.MakeText(this, protocol + " folder updated.", ToastLength.Short).Show();
             }
             catch (Exception ex)
             {
                 Toast.MakeText(this, ex.Message, ToastLength.Long).Show();
             }
-            BuildSettings(Preferences.GetBoolean(KeyDark, false));
+            if (_folderPickerReturnHome) BuildHome(Preferences.GetBoolean(KeyDark, false));
+            else BuildSettings(Preferences.GetBoolean(KeyDark, false));
+            _folderPickerReturnHome = false;
         }
 
         private void RefreshServicesForSelectedFolder()
@@ -1306,7 +1459,13 @@ namespace ShareNest
             if (requestCode == FolderRequestCode)
             {
                 if (resultCode == Result.Ok) SaveSelectedFolder(data);
-                else BuildSettings(Preferences.GetBoolean(KeyDark, false));
+                else
+                {
+                    _pendingFolderPreferenceKey = null;
+                    if (_folderPickerReturnHome) BuildHome(Preferences.GetBoolean(KeyDark, false));
+                    else BuildSettings(Preferences.GetBoolean(KeyDark, false));
+                    _folderPickerReturnHome = false;
+                }
                 return;
             }
             if (requestCode != StorageRequestCode || string.IsNullOrEmpty(_pendingProtocolKey)) return;

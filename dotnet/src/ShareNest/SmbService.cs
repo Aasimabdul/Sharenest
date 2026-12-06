@@ -59,6 +59,9 @@ namespace ShareNest
         public const string KeyConfiguredUsername = "configured_username";
         public const string KeyConfiguredPassword = "configured_password";
         public const string KeyShareRoot = "share_root";
+        public const string KeyFtpShareRoot = "ftp_share_root";
+        public const string KeyHttpShareRoot = "http_share_root";
+        public const string KeyDlnaShareRoot = "dlna_share_root";
         public const string ExtraRefreshShareRoot = "extra_refresh_share_root";
         public const string ExtraRefreshFtpCredentials = "extra_refresh_ftp_credentials";
         public const string ExtraStopAll = "extra_stop_all";
@@ -142,6 +145,23 @@ namespace ShareNest
                 catch { return storageRoot; }
             }
         }
+
+        private static string GetConfiguredRoot(string preferenceKey)
+        {
+            string storageRoot = ExternalStorageRoot();
+            try
+            {
+                var prefs = Android.App.Application.Context.GetSharedPreferences(PrefName, FileCreationMode.Private);
+                string configured = prefs.GetString(preferenceKey, null);
+                return ShareRootPath.Resolve(storageRoot, string.IsNullOrWhiteSpace(configured) ? ShareRoot : configured);
+            }
+            catch { return storageRoot; }
+        }
+
+        // Protocol-specific roots fall back to the default shared folder until a user chooses one.
+        public static string FtpShareRoot { get { return GetConfiguredRoot(KeyFtpShareRoot); } }
+        public static string HttpShareRoot { get { return GetConfiguredRoot(KeyHttpShareRoot); } }
+        public static string DlnaShareRoot { get { return GetConfiguredRoot(KeyDlnaShareRoot); } }
 
         // ---- credentials ----
         // App-private SharedPreferences (minimal scheme; no Keystore). The password is
@@ -367,7 +387,7 @@ namespace ShareNest
                 }
                 StopOptionalProtocols();
                 if (IsProtocolEnabled(KeySmbEnabled)) StartSmbSafely();
-                else StartOptionalProtocols();
+                StartOptionalProtocols();
             }
             UpdateNotification();
             StopServiceIfIdle();
@@ -422,7 +442,7 @@ namespace ShareNest
         private void StartHttpServer()
         {
             ClearProtocolError(KeyHttpEnabled);
-            try { HttpFileServer.Start(ShareRoot); }
+            try { HttpFileServer.Start(HttpShareRoot); }
             catch (Exception ex)
             {
                 SaveProtocolError(KeyHttpEnabled, ex);
@@ -444,7 +464,7 @@ namespace ShareNest
         private void StartFtpServer()
         {
             ClearProtocolError(KeyFtpEnabled);
-            try { FtpServerManager.Start(ShareRoot, ConfiguredUsername, ConfiguredPassword); }
+            try { FtpServerManager.Start(FtpShareRoot, ConfiguredUsername, ConfiguredPassword); }
             catch (Exception ex)
             {
                 SaveProtocolError(KeyFtpEnabled, ex);
@@ -459,7 +479,7 @@ namespace ShareNest
             ClearProtocolError(KeyDlnaEnabled);
             try
             {
-                var server = new UpnpMediaServer(this, ShareRoot);
+                var server = new UpnpMediaServer(this, DlnaShareRoot);
                 server.Failed += ex =>
                 {
                     SaveProtocolError(KeyDlnaEnabled, ex);
