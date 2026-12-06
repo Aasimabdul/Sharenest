@@ -79,7 +79,7 @@ jobs:
           retention-days: 14
       - name: Report APK size
         run: |
-          find artifacts/sharenest -type f -name '*-Signed.apk' -printf '%p %s bytes\\n'
+          find artifacts/sharenest -type f -name '*-Signed.apk' -printf '%p %s bytes\n'
           python3 -c 'import pathlib,sys; files=list(pathlib.Path("artifacts/sharenest").glob("*-Signed.apk")); assert files, "No APK produced"; size=sum(p.stat().st_size for p in files); print(f"Total APK size: {size / 1024 / 1024:.2f} MiB"); sys.exit(0 if size <= 20 * 1024 * 1024 else 1)'
       - name: Build and test legacy Kotlin module
         run: |
@@ -100,7 +100,7 @@ jobs:
           cd release-assets
           zip -qr ShareNest-Windows-x64.zip sharenest-desktop-win-x64
           zip -qr ShareNest-Linux-x64.zip sharenest-desktop-linux-x64
-          find sharenest-debug-apk -type f -name '*-Signed.apk' -exec cp {} ShareNest-Android-arm64.apk \\;
+          find sharenest-debug-apk -type f -name '*-Signed.apk' -exec cp {} ShareNest-Android-arm64.apk \;
           test -s ShareNest-Android-arm64.apk
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
