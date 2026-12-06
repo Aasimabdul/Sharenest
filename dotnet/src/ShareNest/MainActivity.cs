@@ -547,7 +547,8 @@ namespace ShareNest
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            int horizontalPadding = Resources.Configuration.ScreenWidthDp < 380 ? 16 : 22;
+            int screenWidth = Resources.Configuration.ScreenWidthDp;
+            int horizontalPadding = screenWidth < 380 ? 16 : screenWidth >= 600 ? 48 : 22;
             page.SetPadding(Dp(horizontalPadding), Dp(20), Dp(horizontalPadding), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
             ApplySystemBars(background, dark);
@@ -1054,7 +1055,8 @@ namespace ShareNest
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
             int accent = GetAccentColor(dark);
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            int horizontalPadding = Resources.Configuration.ScreenWidthDp < 380 ? 16 : 22;
+            int screenWidth = Resources.Configuration.ScreenWidthDp;
+            int horizontalPadding = screenWidth < 380 ? 16 : screenWidth >= 600 ? 48 : 22;
             page.SetPadding(Dp(horizontalPadding), Dp(20), Dp(horizontalPadding), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
             ApplySystemBars(background, dark);
