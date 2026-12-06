@@ -387,7 +387,7 @@ namespace ShareNest
                 }
                 StopOptionalProtocols();
                 if (IsProtocolEnabled(KeySmbEnabled)) StartSmbSafely();
-                else StartOptionalProtocols();
+                StartOptionalProtocols();
             }
             UpdateNotification();
             StopServiceIfIdle();
