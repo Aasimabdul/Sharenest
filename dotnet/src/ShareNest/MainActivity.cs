@@ -384,7 +384,8 @@ namespace ShareNest
             heading.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             heading.SetTextColor(new Android.Graphics.Color(mutedColor));
             labels.AddView(heading);
-            var path = new TextView(this) { Text = GetFolderDisplayName(GetProtocolFolder(preferenceKey)), TextSize = 11, SingleLine = true, Ellipsize = Android.Text.TextUtils.TruncateAt.Middle };
+            var path = new TextView(this) { Text = GetFolderDisplayName(GetProtocolFolder(preferenceKey)), TextSize = 11, Ellipsize = Android.Text.TextUtils.TruncateAt.Middle };
+            path.SetSingleLine(true);
             path.SetTextColor(new Android.Graphics.Color(textColor));
             labels.AddView(path);
             row.AddView(labels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
