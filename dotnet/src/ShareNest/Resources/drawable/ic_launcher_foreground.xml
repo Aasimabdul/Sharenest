@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ShareNest monogram: a clear, single-stroke S sized for the adaptive icon safe zone. -->
+<!-- ShareNest: minimal connected-nodes mark, aligned with the app's network-sharing purpose. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,8 +8,11 @@
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="8"
+        android:strokeWidth="7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M72,35 C65,27 43,27 36,36 C28,47 42,51 54,54 C68,57 80,61 72,73 C66,82 43,82 35,73" />
+        android:pathData="M35,35 L48,47 Q54,53 60,47 L73,34 M54,55 L54,70" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M29,20m-8,0a8,8 0,1 0,16 0a8,8 0,1 0,-16 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M79,27m-8,0a8,8 0,1 0,16 0a8,8 0,1 0,-16 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,80m-9,0a9,9 0,1 0,18 0a9,9 0,1 0,-18 0" />
 </vector>
