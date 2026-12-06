@@ -152,7 +152,8 @@ namespace ShareNest
             try
             {
                 var prefs = Android.App.Application.Context.GetSharedPreferences(PrefName, FileCreationMode.Private);
-                return ShareRootPath.Resolve(storageRoot, prefs.GetString(preferenceKey, null));
+                string configured = prefs.GetString(preferenceKey, null);
+                return ShareRootPath.Resolve(storageRoot, string.IsNullOrWhiteSpace(configured) ? ShareRoot : configured);
             }
             catch { return storageRoot; }
         }
