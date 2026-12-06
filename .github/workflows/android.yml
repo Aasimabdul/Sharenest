@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, feat/android-mvp, feat/readme-sharing-status]
+    tags: ['v*']
   pull_request:
     branches: [main]
 
@@ -83,3 +84,31 @@ jobs:
       - name: Build and test legacy Kotlin module
         run: |
           gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+
+  publish-release:
+    name: Package Windows, Linux and Android release assets
+    permissions:
+      contents: write
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-desktop, build-dotnet-android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+      - name: Package desktop builds
+        run: |
+          cd release-assets
+          zip -qr ShareNest-Windows-x64.zip sharenest-desktop-win-x64
+          zip -qr ShareNest-Linux-x64.zip sharenest-desktop-linux-x64
+          find sharenest-debug-apk -type f -name '*-Signed.apk' -exec cp {} ShareNest-Android-arm64.apk \;
+          test -s ShareNest-Android-arm64.apk
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/ShareNest-Windows-x64.zip
+            release-assets/ShareNest-Linux-x64.zip
+            release-assets/ShareNest-Android-arm64.apk
