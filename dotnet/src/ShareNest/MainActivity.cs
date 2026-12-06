@@ -111,7 +111,8 @@ namespace ShareNest
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            page.SetPadding(Dp(24), Dp(24), Dp(24), Dp(24));
+            int horizontalPadding = Resources.Configuration.ScreenWidthDp < 380 ? 16 : 22;
+            page.SetPadding(Dp(horizontalPadding), Dp(20), Dp(horizontalPadding), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
             ApplySystemBars(background, dark);
 
@@ -139,7 +140,7 @@ namespace ShareNest
             brand.AddView(tagline);
             header.AddView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
-            var settings = new TextView(this) { Text = "⚙", TextSize = 20, Gravity = GravityFlags.Center };
+            var settings = new TextView(this) { Text = "⚙", TextSize = 21, Gravity = GravityFlags.Center, ContentDescription = "Settings" };
             settings.SetTextColor(new Android.Graphics.Color(text));
             settings.Background = RoundedBackground(surface, dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6), 14);
             settings.Click += (s, e) => ShowSettings();
@@ -187,7 +188,7 @@ namespace ShareNest
             _ip.SetTextColor(Android.Graphics.Color.White);
             ipLabels.AddView(_ip);
             address.AddView(ipLabels, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
-            var copy = new TextView(this) { Text = "▢", TextSize = 20, Gravity = GravityFlags.Center };
+            var copy = new TextView(this) { Text = "⧉", TextSize = 20, Gravity = GravityFlags.Center, ContentDescription = "Copy local address" };
             copy.SetTextColor(Android.Graphics.Color.White);
             copy.Click += (s, e) =>
             {
@@ -203,7 +204,7 @@ namespace ShareNest
             page.AddView(address, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(90)));
             AddGap(page, 20);
 
-            var sectionTitle = new TextView(this) { Text = "Sharing services", TextSize = 16 };
+            var sectionTitle = new TextView(this) { Text = "Sharing services", TextSize = 17 };
             sectionTitle.SetTypeface(null, Android.Graphics.TypefaceStyle.Bold);
             sectionTitle.SetTextColor(new Android.Graphics.Color(text));
             page.AddView(sectionTitle);
@@ -343,7 +344,7 @@ namespace ShareNest
                 default: _http = toggle; break;
             }
             card.AddView(toggle);
-            var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(72));
+            var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(76));
             lp.BottomMargin = Dp(10);
             parent.AddView(card, lp);
         }
@@ -528,7 +529,8 @@ namespace ShareNest
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
 
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            page.SetPadding(Dp(24), Dp(24), Dp(24), Dp(24));
+            int horizontalPadding = Resources.Configuration.ScreenWidthDp < 380 ? 16 : 22;
+            page.SetPadding(Dp(horizontalPadding), Dp(20), Dp(horizontalPadding), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
             ApplySystemBars(background, dark);
             var scroll = new ScrollView(this) { FillViewport = true };
@@ -972,7 +974,8 @@ namespace ShareNest
             int border = dark ? unchecked((int)0xFF303B34) : unchecked((int)0xFFE6EBE6);
             int accent = GetAccentColor(dark);
             var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            page.SetPadding(Dp(24), Dp(24), Dp(24), Dp(24));
+            int horizontalPadding = Resources.Configuration.ScreenWidthDp < 380 ? 16 : 22;
+            page.SetPadding(Dp(horizontalPadding), Dp(20), Dp(horizontalPadding), Dp(24));
             page.SetBackgroundColor(new Android.Graphics.Color(background));
             ApplySystemBars(background, dark);
             var scroll = new ScrollView(this) { FillViewport = true };
