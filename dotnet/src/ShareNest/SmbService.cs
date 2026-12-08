@@ -1208,10 +1208,10 @@ namespace ShareNest
         {
             var builder = new Notification.Builder(this, ChannelId);
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
-                builder.SetSmallIcon(Android.Resource.Drawable.IcMenuInfoDetails);
+                builder.SetSmallIcon(Resource.Drawable.ic_stat_nest);
             else
 #pragma warning disable CS0618
-                builder.SetSmallIcon(Android.Resource.Drawable.IcMenuInfoDetails);
+                builder.SetSmallIcon(Resource.Drawable.ic_stat_nest);
 #pragma warning restore CS0618
             builder.SetContentTitle("ShareNest");
             // The notification address uses the SAME source as the UI (the reachable LAN
