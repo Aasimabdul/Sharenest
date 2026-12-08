@@ -22,8 +22,8 @@
          identity-string only, with the service logic untouched. -->
     <ApplicationId>com.sharenest.android</ApplicationId>
     <ApplicationTitle>ShareNest</ApplicationTitle>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>1.1.1</ApplicationDisplayVersion>
     <!-- Embed assemblies into the APK so on-device runs do NOT depend on .NET
          fast-deployment (files/.__override__). Fast-deploy can leave STALE assemblies
          on the device, which makes a fresh process run OLD code; embedding keeps the
