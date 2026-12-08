@@ -54,6 +54,7 @@ namespace ShareNest
         private TextView _dashboardSummary;
         private TextView _connectionsSummary;
         private bool _showingHistory;
+        private bool _showingSettings;
         private LinearLayout _historyList;
 
         private sealed class RefreshTask : Java.Lang.Object, Java.Lang.IRunnable
@@ -163,6 +164,23 @@ namespace ShareNest
             else if (key == SmbService.KeyFtpEnabled) service.SetFtpEnabled(enabled);
             else if (key == SmbService.KeyDlnaEnabled) service.SetDlnaEnabled(enabled);
             else if (key == SmbService.KeyHttpEnabled) service.SetHttpEnabled(enabled);
+        }
+
+        public override void OnBackPressed()
+        {
+            // Navigate back to the dashboard before offering to exit the app.
+            if (_showingHistory || _showingSettings)
+            {
+                BuildHome(Preferences.GetBoolean(KeyDark, false));
+                return;
+            }
+
+            new AlertDialog.Builder(this)
+                .SetTitle("Exit ShareNest?")
+                .SetMessage("Are you sure you want to close ShareNest?")
+                .SetNegativeButton("No", (sender, args) => { })
+                .SetPositiveButton("Yes", (sender, args) => Finish())
+                .Show();
         }
 
         protected override void OnResume()
