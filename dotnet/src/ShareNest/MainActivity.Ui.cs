@@ -216,6 +216,7 @@ namespace ShareNest
         private void ResetScreenState()
         {
             _showingHistory = false;
+            _showingSettings = false;
             _historyList = null;
             _dashboardSummary = null;
             _connectionsSummary = null;
@@ -462,6 +463,7 @@ namespace ShareNest
         private void BuildSettings(bool dark)
         {
             ResetScreenState();
+            _showingSettings = true;
             var p = _pal = PaletteFor(dark);
             var page = NewPage(p, out ScrollView scroll);
 
