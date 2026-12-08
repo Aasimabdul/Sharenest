@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ShareNest: minimal connected-nodes mark, aligned with the app's network-sharing purpose. -->
+<!-- ShareNest mark: a woven nest holding an egg (the thing you share). Fitted to the adaptive-icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="7"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M35,35 L48,47 Q54,53 60,47 L73,34 M54,55 L54,70" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M29,20m-8,0a8,8 0,1 0,16 0a8,8 0,1 0,-16 0" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M79,27m-8,0a8,8 0,1 0,16 0a8,8 0,1 0,-16 0" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M54,80m-9,0a9,9 0,1 0,18 0a9,9 0,1 0,-18 0" />
+  <group android:scaleX="0.86" android:scaleY="0.86" android:pivotX="54" android:pivotY="59" android:translateY="-5">
+    <path android:fillColor="#FFFFB547" android:pathData="M41,39a13,13 0 1,0 26,0a13,13 0 1,0 -26,0" />
+    <path android:fillColor="#FF4FD8F0" android:pathData="M20,46Q20,41 25,41H83Q88,41 88,46C88,70 72,86 54,86C36,86 20,70 20,46Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF0B111C" android:strokeWidth="3.4" android:strokeLineCap="round" android:pathData="M26,54Q54,64 82,54" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF0B111C" android:strokeWidth="3.4" android:strokeLineCap="round" android:pathData="M32,66Q54,75 76,66" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF0B111C" android:strokeWidth="3.4" android:strokeLineCap="round" android:pathData="M40,44L36,54.5" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF0B111C" android:strokeWidth="3.4" android:strokeLineCap="round" android:pathData="M68,44L72,54.5" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF0B111C" android:strokeWidth="3.4" android:strokeLineCap="round" android:pathData="M54,59.5L54,66.5" />
+  </group>
 </vector>
