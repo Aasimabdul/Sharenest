@@ -177,32 +177,59 @@ namespace ShareNest
 
         private static byte[] BuildDirectoryPage(string directory, string relative)
         {
-            var html = new StringBuilder("<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>ShareNest</title><h2>ShareNest</h2><ul>");
+            var html = new StringBuilder();
+            html.Append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">");
+            html.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+            html.Append("<meta name=\"color-scheme\" content=\"dark light\"><title>ShareNest · Files</title>");
+            html.Append("<style>");
+            html.Append(":root{color-scheme:dark;--bg:#080d18;--panel:#101a2b;--line:#24334a;--text:#eef5ff;--muted:#92a4bf;--accent:#62e6d5;--accent2:#8aa7ff}");
+            html.Append("*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 10% 0%,#142746 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}");
+            html.Append(".wrap{width:min(920px,100% - 32px);margin:0 auto;padding:36px 0 48px}.top{display:flex;align-items:center;gap:14px;margin-bottom:30px}.logo{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#07121d;font-size:25px;font-weight:900;box-shadow:0 8px 30px #62e6d522}.brand{font-size:20px;font-weight:750;letter-spacing:-.5px}.sub{color:var(--muted);font-size:13px}.hero{padding:25px;border:1px solid var(--line);border-radius:24px;background:linear-gradient(135deg,#14233aee,#0e1727ee);box-shadow:0 20px 60px #0003;margin-bottom:20px}.eyebrow{color:var(--accent);font-size:11px;font-weight:800;letter-spacing:1.7px;text-transform:uppercase}.hero h1{margin:7px 0 5px;font-size:clamp(25px,5vw,36px);letter-spacing:-1.2px;overflow-wrap:anywhere}.path{color:var(--muted);overflow-wrap:anywhere}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:24px 2px 12px}.toolbar h2{font-size:16px;margin:0}.count{color:var(--muted);font-size:12px}.files{display:grid;gap:9px}.item{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:#0f1929d9;text-decoration:none;color:var(--text);transition:border-color .15s,transform .15s,background .15s;min-width:0}.item:hover{border-color:#62e6d588;background:#14243a;transform:translateY(-1px)}.glyph{flex:0 0 42px;width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#1a2b42;font-size:21px}.folder .glyph{background:#183b43;color:var(--accent)}.details{min-width:0;flex:1}.name{font-weight:650;overflow-wrap:anywhere}.meta{font-size:12px;color:var(--muted);margin-top:2px}.arrow{color:var(--muted);font-size:20px}.empty{padding:32px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:16px}.footer{margin-top:24px;text-align:center;color:var(--muted);font-size:12px}.back{display:inline-flex;align-items:center;gap:7px;color:var(--accent);text-decoration:none;font-size:13px;font-weight:650;margin-top:16px}.back:hover{text-decoration:underline}@media(min-width:680px){.files{grid-template-columns:repeat(2,minmax(0,1fr))}.item{align-items:flex-start}.hero{padding:32px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}}");
+            html.Append("</style></head><body><main class=\"wrap\">");
+            html.Append("<header class=\"top\"><div class=\"logo\">S</div><div><div class=\"brand\">ShareNest</div><div class=\"sub\">Local network file sharing</div></div></header>");
+            html.Append("<section class=\"hero\"><div class=\"eyebrow\">Your shared files</div><h1>Browse your files.</h1><div class=\"path\">");
+            html.Append(string.IsNullOrEmpty(relative) ? "Home / Shared folder" : "Home / " + WebUtility.HtmlEncode(relative.Replace(Path.DirectorySeparatorChar, '/')));
+            html.Append("</div>");
             if (!string.IsNullOrEmpty(relative))
             {
                 string parent = Path.GetDirectoryName(relative) ?? "";
-                html.Append("<li><a href=\"/?path=").Append(Uri.EscapeDataString(parent)).Append("\">..</a></li>");
+                html.Append("<a class=\"back\" href=\"/?path=").Append(Uri.EscapeDataString(parent)).Append("\">← Back to parent folder</a>");
             }
+            html.Append("</section><div class=\"toolbar\"><h2>Files and folders</h2><span class=\"count\">Local · Read-only</span></div><section class=\"files\">");
+            int count = 0;
             try
             {
                 foreach (string dir in Directory.GetDirectories(directory))
                 {
                     string name = Path.GetFileName(dir);
                     string child = string.IsNullOrEmpty(relative) ? name : relative + Path.DirectorySeparatorChar + name;
-                    html.Append("<li>📁 <a href=\"/?path=").Append(Uri.EscapeDataString(child)).Append("\">")
-                        .Append(WebUtility.HtmlEncode(name)).Append("/</a></li>");
+                    html.Append("<a class=\"item folder\" href=\"/?path=").Append(Uri.EscapeDataString(child)).Append("\"><span class=\"glyph\">📁</span><span class=\"details\"><span class=\"name\">")
+                        .Append(WebUtility.HtmlEncode(name)).Append("</span><span class=\"meta\">Folder</span></span><span class=\"arrow\">›</span></a>");
+                    count++;
                 }
                 foreach (string file in Directory.GetFiles(directory))
                 {
                     string name = Path.GetFileName(file);
                     string child = string.IsNullOrEmpty(relative) ? name : relative + Path.DirectorySeparatorChar + name;
-                    html.Append("<li>📄 <a href=\"/?path=").Append(Uri.EscapeDataString(child)).Append("\">")
-                        .Append(WebUtility.HtmlEncode(name)).Append("</a></li>");
+                    string size = FormatFileSize(new FileInfo(file).Length);
+                    html.Append("<a class=\"item\" href=\"/?path=").Append(Uri.EscapeDataString(child)).Append("\"><span class=\"glyph\">📄</span><span class=\"details\"><span class=\"name\">")
+                        .Append(WebUtility.HtmlEncode(name)).Append("</span><span class=\"meta\">File · ").Append(size).Append("</span></span><span class=\"arrow\">↓</span></a>");
+                    count++;
                 }
             }
             catch { }
-            html.Append("</ul><small>Read-only local network access</small>");
+            if (count == 0) html.Append("<div class=\"empty\">This folder is empty.</div>");
+            html.Append("</section><footer class=\"footer\">ShareNest · Private local-network sharing · Read-only access</footer></main></body></html>");
             return Encoding.UTF8.GetBytes(html.ToString());
+        }
+
+        private static string FormatFileSize(long bytes)
+        {
+            string[] units = { "B", "KB", "MB", "GB", "TB" };
+            double size = bytes;
+            int unit = 0;
+            while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
+            return unit == 0 ? size.ToString("0") + " " + units[unit] : size.ToString("0.##") + " " + units[unit];
         }
 
         private static string QueryValue(string query, string name)
