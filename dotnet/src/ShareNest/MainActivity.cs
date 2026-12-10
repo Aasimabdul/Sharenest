@@ -168,19 +168,17 @@ namespace ShareNest
 
         public override void OnBackPressed()
         {
-            // Navigate back to the dashboard before offering to exit the app.
+            // Back always returns to the dashboard. On the dashboard, keep the
+            // activity alive so the user cannot accidentally exit while sharing.
             if (_showingHistory || _showingSettings)
             {
                 BuildHome(Preferences.GetBoolean(KeyDark, false));
                 return;
             }
 
-            new AlertDialog.Builder(this)
-                .SetTitle("Exit ShareNest?")
-                .SetMessage("Are you sure you want to close ShareNest?")
-                .SetNegativeButton("No", (sender, args) => { })
-                .SetPositiveButton("Yes", (sender, args) => Finish())
-                .Show();
+            Toast.MakeText(this,
+                "ShareNest stays open. Turn off sharing services when you are done.",
+                ToastLength.Short).Show();
         }
 
         protected override void OnResume()
