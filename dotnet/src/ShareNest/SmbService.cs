@@ -442,7 +442,7 @@ namespace ShareNest
         private void StartHttpServer()
         {
             ClearProtocolError(KeyHttpEnabled);
-            try { HttpFileServer.Start(HttpShareRoot); }
+            try { HttpFileServer.Start(HttpShareRoot, ConfiguredUsername, ConfiguredPassword); }
             catch (Exception ex)
             {
                 SaveProtocolError(KeyHttpEnabled, ex);
