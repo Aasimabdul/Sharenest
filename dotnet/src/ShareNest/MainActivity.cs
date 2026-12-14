@@ -403,6 +403,30 @@ namespace ShareNest
             Toast.MakeText(this, "Active addresses copied.", ToastLength.Short).Show();
         }
 
+        private void OpenHotspotSettings()
+        {
+            new AlertDialog.Builder(this)
+                .SetTitle("ShareNest hotspot")
+                .SetMessage("Use your phone's Android hotspot to connect a PC or another device directly. Android controls hotspot security and may require you to enable it in system settings. After connecting the other device, return here and enable the sharing services you need.")
+                .SetNegativeButton("Cancel", (s, e) => { })
+                .SetPositiveButton("Open hotspot settings", (s, e) =>
+                {
+                    try
+                    {
+                        StartActivity(new Intent("android.settings.TETHER_SETTINGS"));
+                    }
+                    catch
+                    {
+                        try { StartActivity(new Intent(Android.Provider.Settings.ActionWirelessSettings)); }
+                        catch (Exception ex)
+                        {
+                            Toast.MakeText(this, "Could not open hotspot settings: " + ex.Message, ToastLength.Long).Show();
+                        }
+                    }
+                })
+                .Show();
+        }
+
         private void ShowConnectionGuide()
         {
             string ip = _service?.LanIpv4;
