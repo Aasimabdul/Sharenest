@@ -1,9 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -41,7 +39,6 @@ internal sealed class MainWindow : Window
     private readonly Button _start;
     private readonly Button _stop;
     private Process? _host;
-    private bool _closing;
 
     public MainWindow()
     {
@@ -64,15 +61,17 @@ internal sealed class MainWindow : Window
 
         browse.Click += async (_, _) =>
         {
-            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose ShareNest folder", AllowMultiple = false });
+            var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Choose ShareNest folder", AllowMultiple = false });
             if (folders.Count > 0 && folders[0].TryGetLocalPath() is string path) _folder.Text = path;
         };
         _start.Click += (_, _) => StartHost();
         _stop.Click += (_, _) => StopHost();
-        Closing += (_, e) =>
+        Closing += (_, _) =>
         {
-            _closing = true;
-            if (_host is { HasExited: false }) { e.Cancel = true; StopHost(); Close(); }
+            if (_host is { HasExited: false })
+            {
+                try { _host.Kill(entireProcessTree: true); } catch { }
+            }
         };
 
         var root = new StackPanel { Margin = new Avalonia.Thickness(28), Spacing = 18 };
@@ -81,7 +80,7 @@ internal sealed class MainWindow : Window
         root.Children.Add(Card("Shared folder", _folder, browse));
         root.Children.Add(Card("Login details", _username, _password));
         root.Children.Add(new TextBlock { Text = "SMB · FTP · HTTP read-only · DLNA", Foreground = Brush("#9CAFC4"), FontSize = 13 });
-        root.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { _start, _stop } });
+        root.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10, Children = { _start, _stop } });
         root.Children.Add(_status);
         root.Children.Add(new Border { Background = Brush("#101C2E"), BorderBrush = Brush("#20334B"), BorderThickness = new Avalonia.Thickness(1), CornerRadius = new Avalonia.CornerRadius(12), Padding = new Avalonia.Thickness(16), Child = _log, MinHeight = 120 });
         root.Children.Add(new TextBlock { Text = "Keep this window open while sharing. Use only on networks and folders you trust.", Foreground = Brush("#8195AC"), FontSize = 12, TextWrapping = TextWrapping.Wrap });
@@ -95,8 +94,7 @@ internal sealed class MainWindow : Window
         var stack = new StackPanel { Spacing = 8 };
         stack.Children.Add(new TextBlock { Text = title, Foreground = Brush("#DDE8F5"), FontWeight = FontWeight.SemiBold });
         stack.Children.Add(first);
-        if (second is TextBox) stack.Children.Add(second);
-        else stack.Children.Add(second);
+        stack.Children.Add(second);
         return new Border { Background = Brush("#101C2E"), BorderBrush = Brush("#20334B"), BorderThickness = new Avalonia.Thickness(1), CornerRadius = new Avalonia.CornerRadius(12), Padding = new Avalonia.Thickness(16), Child = stack };
     }
 
@@ -140,7 +138,7 @@ internal sealed class MainWindow : Window
                 _status.Text = "Sharing stopped.";
                 _start.IsEnabled = true;
                 _stop.IsEnabled = false;
-                if (!_closing) AppendLog("Host process exited.");
+                AppendLog("Host process exited.");
             });
             if (!_host.Start()) throw new InvalidOperationException("The ShareNest host process did not start.");
             _host.BeginOutputReadLine();
