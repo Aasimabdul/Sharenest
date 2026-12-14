@@ -9,7 +9,7 @@ ShareNest turns an Android phone into a local network file server. It works with
 - **SMB/Samba** on port **4450**, with a username and password. Some computers require the port to be entered manually.
 - **FTP** on port **2121**, using the configured ShareNest username and password. FTP is unencrypted unless the client negotiates explicit FTPS; a client may ask you to trust the local certificate.
 - **UPnP/DLNA** is discoverable by compatible TVs and players on the same local network. Discovery uses UDP port 1900; media browsing and streaming use HTTP port 8200.
-- **HTTP file browser** on port **8080** lists and downloads files from the shared folder. It is read-only and does not accept uploads.
+- **HTTP file browser** on port **8080** lists and downloads files from the shared folder. It is read-only and requires the configured ShareNest username/password via browser Basic Authentication. Plain HTTP does not encrypt credentials or file contents; use only on a trusted private network.
 - A persistent Android notification stays visible while a sharing service is running.
 
 SMB 2/3 and FTP can change files in the shared folder. UPnP/DLNA and HTTP only browse or stream. ShareNest requires Android **All files access** to serve files from the selected folder. On Android 17 with an app target of API 37 or higher, also grant Android's **Local network** permission when prompted.

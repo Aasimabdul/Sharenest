@@ -47,7 +47,7 @@ namespace ShareNest
             Console.WriteLine("ShareNest desktop sharing host");
             Console.WriteLine("Folder: " + root);
             Console.WriteLine("Login: " + username);
-            Console.WriteLine("Password: " + password);
+            Console.WriteLine("Password: hidden (use the ShareNest GUI or configured credentials).");
             Console.WriteLine("Connect this computer and your other device to the same local network.");
             string ip = ShareAddress.DiscoverLanIpv4();
             Console.WriteLine("Local IPv4: " + (ip ?? "waiting for a local network"));
@@ -113,7 +113,7 @@ namespace ShareNest
                 {
                     try
                     {
-                        HttpFileServer.Start(root);
+                        HttpFileServer.Start(root, username, password);
                         Console.WriteLine("HTTP read-only: http://" + (ip ?? "<IP>") + ":" + HttpFileServer.Port);
                         started = true;
                     }

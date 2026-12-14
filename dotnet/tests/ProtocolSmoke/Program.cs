@@ -148,9 +148,13 @@ internal static class Program
         const string fileName = "smoke-file.txt";
         const string fileContent = "ShareNest HTTP read-only smoke test";
         await File.WriteAllTextAsync(Path.Combine(root, fileName), fileContent);
-        HttpFileServer.Start(root);
+        HttpFileServer.Start(root, "smoke-user", "smoke-pass-42");
         using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
         {
+            var anonymous = await client.GetAsync("http://127.0.0.1:" + HttpFileServer.Port + "/");
+            Require(anonymous.StatusCode == HttpStatusCode.Unauthorized, "HTTP exposed the file listing without credentials");
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
+                Convert.ToBase64String(Encoding.UTF8.GetBytes("smoke-user:smoke-pass-42")));
             string index = await client.GetStringAsync("http://127.0.0.1:" + HttpFileServer.Port + "/");
             Require(index.Contains(fileName), "HTTP browser did not list the sample file");
             string downloaded = await client.GetStringAsync("http://127.0.0.1:" + HttpFileServer.Port + "/?path=" + Uri.EscapeDataString(fileName));

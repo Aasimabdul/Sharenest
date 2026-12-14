@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,16 +17,22 @@ namespace ShareNest
         private static readonly object Gate = new object();
         private static TcpListener _listener;
         private static CancellationTokenSource _stop;
+        private static string _username;
+        private static string _password;
         
         public static bool Running { get { lock (Gate) return _listener != null; } }
 
-        public static void Start(string root)
+        public static void Start(string root, string username, string password)
         {
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
+                throw new ArgumentException("HTTP sharing requires a non-empty username and password.");
             lock (Gate)
             {
                 if (_listener != null) return;
                 Directory.CreateDirectory(root);
                 string shareRoot = Path.GetFullPath(root);
+                _username = username;
+                _password = password;
                 var listener = new TcpListener(IPAddress.Any, Port);
                 listener.Start(16);
                 _stop = new CancellationTokenSource();
@@ -45,6 +52,8 @@ namespace ShareNest
                 try { _stop.Dispose(); } catch { }
                 _listener = null;
                 _stop = null;
+                _username = null;
+                _password = null;
             }
         }
 
@@ -89,8 +98,20 @@ namespace ShareNest
                             return;
                         }
                         string header;
-                        do { header = await reader.ReadLineAsync().ConfigureAwait(false); }
+                        string authorization = null;
+                        do
+                        {
+                            header = await reader.ReadLineAsync().ConfigureAwait(false);
+                            if (header != null && header.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase))
+                                authorization = header.Substring("Authorization:".Length).Trim();
+                        }
                         while (!string.IsNullOrEmpty(header));
+
+                        if (!IsAuthorized(authorization))
+                        {
+                            await WriteUnauthorized(stream).ConfigureAwait(false);
+                            return;
+                        }
 
                         string requestPath = parts[1];
                         string rawPath = requestPath.Split('?')[0];
@@ -165,6 +186,35 @@ namespace ShareNest
 #endif
                 }
             }
+        }
+
+        private static bool IsAuthorized(string authorization)
+        {
+            if (string.IsNullOrEmpty(authorization) || !authorization.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+                return false;
+            try
+            {
+                string supplied = Encoding.UTF8.GetString(Convert.FromBase64String(authorization.Substring(6).Trim()));
+                int separator = supplied.IndexOf(':');
+                if (separator < 1) return false;
+                byte[] expected = Encoding.UTF8.GetBytes((_username ?? string.Empty) + ":" + (_password ?? string.Empty));
+                byte[] actual = Encoding.UTF8.GetBytes(supplied);
+                return CryptographicOperations.FixedTimeEquals(expected, actual);
+            }
+            catch { return false; }
+        }
+
+        private static async Task WriteUnauthorized(NetworkStream stream)
+        {
+            byte[] body = Encoding.UTF8.GetBytes("Authentication required");
+            string response = "HTTP/1.1 401 Unauthorized\r\n"
+                + "WWW-Authenticate: Basic realm=\"ShareNest\", charset=\"UTF-8\"\r\n"
+                + "Content-Type: text/plain; charset=utf-8\r\n"
+                + "Content-Length: " + body.Length + "\r\n"
+                + "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
+            byte[] header = Encoding.ASCII.GetBytes(response);
+            await stream.WriteAsync(header, 0, header.Length).ConfigureAwait(false);
+            await stream.WriteAsync(body, 0, body.Length).ConfigureAwait(false);
         }
 
         private static void FinishFailedTransfer(string transferId, long transferred, Stopwatch timer, string status, string detail)
