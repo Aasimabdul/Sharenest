@@ -129,7 +129,7 @@ internal sealed class MainWindow : Window
             };
             startInfo.ArgumentList.Add("--root"); startInfo.ArgumentList.Add(_folder.Text.Trim());
             startInfo.ArgumentList.Add("--username"); startInfo.ArgumentList.Add(_username.Text.Trim());
-            startInfo.ArgumentList.Add("--password"); startInfo.ArgumentList.Add(_password.Text);
+            startInfo.Environment["SHARENEST_PASSWORD"] = _password.Text;
             _host = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             _host.OutputDataReceived += (_, e) => { if (e.Data is not null) Avalonia.Threading.Dispatcher.UIThread.Post(() => AppendLog(e.Data)); };
             _host.ErrorDataReceived += (_, e) => { if (e.Data is not null) Avalonia.Threading.Dispatcher.UIThread.Post(() => AppendLog(e.Data)); };
