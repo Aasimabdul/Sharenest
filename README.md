@@ -19,7 +19,7 @@ SMB 2/3 and FTP can change files in the shared folder. UPnP/DLNA and HTTP only b
 1. Open ShareNest and grant **All files access** when Android asks.
 2. On the home screen, switch on the services you need. Each switch can be turned off separately.
 3. Tap the gear, choose **Shared folder**, and select a folder from internal storage. ShareNest starts by sharing internal storage; the selected folder is saved for later.
-4. Keep the phone and the other device on the same Wi-Fi network, or connect the computer to the phone's hotspot. Use the IPv4 address shown on the home screen and the port shown under each running service.
+4. Keep the phone and the other device on the same Wi-Fi network, or use **ShareNest hotspot** on the home screen to open Android hotspot settings and enable tethering there. Android retains control of hotspot activation, name, password, and security. Connect the computer to that hotspot, return to ShareNest, then use the IPv4 address shown on the home screen and the port shown under each running service.
 5. In Settings, set the username and password for SMB/FTP, change the in-app name, or switch the theme.
 6. Turn services off when finished.
 
