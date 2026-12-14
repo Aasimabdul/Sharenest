@@ -346,6 +346,24 @@ namespace ShareNest
             page.AddView(help, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
             AddGap(page, 14);
 
+            // Android owns hotspot activation; this shortcut respects system tethering controls.
+            var hotspot = Row();
+            hotspot.SetMinimumHeight(Dp(64));
+            hotspot.SetPadding(Dp(14), Dp(10), Dp(10), Dp(10));
+            Pressable(hotspot, RoundedBackground(p.Surface, p.Line, 16), p);
+            hotspot.ContentDescription = "Open Android hotspot settings for ShareNest local sharing";
+            hotspot.Click += (s, e) => OpenHotspotSettings();
+            hotspot.AddView(Glyph(Resource.Drawable.ic_link, p.Accent), new LinearLayout.LayoutParams(Dp(24), Dp(24)));
+            var hotspotCopy = Column();
+            hotspotCopy.AddView(Label("ShareNest hotspot", 14, p.Text, bold: true));
+            hotspotCopy.AddView(Label("Connect a PC directly using Android hotspot", 12, p.Muted));
+            var hotspotParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+            hotspotParams.LeftMargin = Dp(12);
+            hotspot.AddView(hotspotCopy, hotspotParams);
+            hotspot.AddView(Glyph(Resource.Drawable.ic_chevron, p.Muted), new LinearLayout.LayoutParams(Dp(24), Dp(24)));
+            page.AddView(hotspot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+            AddGap(page, 14);
+
             // Live overview.
             var overview = Panel(p, p.Surface);
             overview.SetPadding(Dp(16), Dp(14), Dp(16), Dp(16));
