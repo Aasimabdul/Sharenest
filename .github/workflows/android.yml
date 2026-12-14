@@ -50,6 +50,9 @@ jobs:
             test -s "artifacts/${{ matrix.rid }}/ShareNest.Desktop.Gui"
             test -s "artifacts/${{ matrix.rid }}/host/ShareNest.Desktop"
           fi
+      - name: Set Linux executables as runnable
+        if: matrix.rid == 'linux-x64'
+        run: chmod +x artifacts/linux-x64/ShareNest.Desktop.Gui artifacts/linux-x64/host/ShareNest.Desktop
       - name: Upload desktop build
         uses: actions/upload-artifact@v4
         with:
