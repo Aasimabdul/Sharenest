@@ -43,8 +43,13 @@ jobs:
       - name: Verify desktop package layout
         shell: bash
         run: |
-          test -s "artifacts/${{ matrix.rid }}/ShareNest.Desktop.Gui"
-          test -s "artifacts/${{ matrix.rid }}/host/ShareNest.Desktop"
+          if [[ "${{ matrix.rid }}" == "win-x64" ]]; then
+            test -s "artifacts/${{ matrix.rid }}/ShareNest.Desktop.Gui.exe"
+            test -s "artifacts/${{ matrix.rid }}/host/ShareNest.Desktop.exe"
+          else
+            test -s "artifacts/${{ matrix.rid }}/ShareNest.Desktop.Gui"
+            test -s "artifacts/${{ matrix.rid }}/host/ShareNest.Desktop"
+          fi
       - name: Upload desktop build
         uses: actions/upload-artifact@v4
         with:
