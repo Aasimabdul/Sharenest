@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-desktop:
-    name: Build ${{ matrix.platform }} desktop host
+    name: Build ${{ matrix.platform }} desktop app
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -37,7 +37,14 @@ jobs:
       - name: Verify selected .NET SDK
         run: dotnet --version
       - name: Publish self-contained desktop host
-        run: dotnet publish dotnet/src/ShareNest.Desktop/ShareNest.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -o artifacts/${{ matrix.rid }}
+        run: dotnet publish dotnet/src/ShareNest.Desktop/ShareNest.Desktop.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -o artifacts/${{ matrix.rid }}/host
+      - name: Publish ShareNest desktop GUI
+        run: dotnet publish dotnet/src/ShareNest.Desktop.Gui/ShareNest.Desktop.Gui.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -o artifacts/${{ matrix.rid }}
+      - name: Verify desktop package layout
+        shell: bash
+        run: |
+          test -s "artifacts/${{ matrix.rid }}/ShareNest.Desktop.Gui"
+          test -s "artifacts/${{ matrix.rid }}/host/ShareNest.Desktop"
       - name: Upload desktop build
         uses: actions/upload-artifact@v4
         with:
@@ -79,7 +86,7 @@ jobs:
           retention-days: 14
       - name: Report APK size
         run: |
-          find artifacts/sharenest -type f -name '*-Signed.apk' -printf '%p %s bytes\n'
+          find artifacts/sharenest -type f -name '*-Signed.apk' -printf '%p %s bytes\\n'
           python3 -c 'import pathlib,sys; files=list(pathlib.Path("artifacts/sharenest").glob("*-Signed.apk")); assert files, "No APK produced"; size=sum(p.stat().st_size for p in files); print(f"Total APK size: {size / 1024 / 1024:.2f} MiB"); sys.exit(0 if size <= 20 * 1024 * 1024 else 1)'
       - name: Build and test legacy Kotlin module
         run: |
@@ -102,7 +109,7 @@ jobs:
           cd release-assets
           zip -qr ShareNest-Windows-x64.zip sharenest-desktop-win-x64
           zip -qr ShareNest-Linux-x64.zip sharenest-desktop-linux-x64
-          find sharenest-debug-apk -type f -name '*-Signed.apk' -exec cp {} ShareNest-Android-arm64.apk \;
+          find sharenest-debug-apk -type f -name '*-Signed.apk' -exec cp {} ShareNest-Android-arm64.apk \\;
           test -s ShareNest-Android-arm64.apk
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
