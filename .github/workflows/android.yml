@@ -117,7 +117,9 @@ jobs:
           cd release-assets
           zip -qr ShareNest-Windows-x64.zip sharenest-desktop-win-x64
           zip -qr ShareNest-Linux-x64.zip sharenest-desktop-linux-x64
-          find sharenest-debug-apk -type f -name '*-Signed.apk' -exec cp {} ShareNest-Android-arm64.apk \\;
+          APK_PATH="$(find sharenest-debug-apk -type f -name '*-Signed.apk' -print -quit)"
+          test -n "$APK_PATH"
+          cp "$APK_PATH" ShareNest-Android-arm64.apk
           test -s ShareNest-Android-arm64.apk
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
