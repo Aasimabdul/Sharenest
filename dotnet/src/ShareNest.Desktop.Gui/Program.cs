@@ -62,7 +62,7 @@ internal sealed class MainWindow : Window
         browse.Click += async (_, _) =>
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Choose ShareNest folder", AllowMultiple = false });
-            if (folders.Count > 0 && folders[0].TryGetLocalPath() is string path) _folder.Text = path;
+            if (folders.Count > 0 && folders[0].Path.IsFile) _folder.Text = folders[0].Path.LocalPath;
         };
         _start.Click += (_, _) => StartHost();
         _stop.Click += (_, _) => StopHost();
