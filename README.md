@@ -14,7 +14,7 @@ ShareNest turns an Android phone into a local network file server. It works with
 
 SMB 2/3 and FTP can change files in the shared folder. UPnP/DLNA and HTTP only browse or stream. ShareNest requires Android **All files access** to serve files from the selected folder. On Android 17 with an app target of API 37 or higher, also grant Android's **Local network** permission when prompted.
 
-## Use it
+## Use it on Android
 
 1. Open ShareNest and grant **All files access** when Android asks.
 2. On the home screen, switch on the services you need. Each switch can be turned off separately.
@@ -25,20 +25,27 @@ SMB 2/3 and FTP can change files in the shared folder. UPnP/DLNA and HTTP only b
 
 The folder picker supports internal shared storage. Removable SD card folders are not available to the current path-based server.
 
-## Windows and Linux builds
+The home screen also includes a **ShareNest hotspot** shortcut. Android controls hotspot activation, network name, password, and security settings; the shortcut opens the relevant system settings and does not silently enable a hotspot.
 
-GitHub Actions also publishes self-contained **Windows x64** and **Linux x64** desktop hosts. Download the matching artifact, extract it, and run `ShareNest.Desktop.exe --help` on Windows or `chmod +x ShareNest.Desktop && ./ShareNest.Desktop --help` on Linux. By default the host starts SMB, FTP, UPnP/DLNA, and read-only HTTP from `ShareNestShare` in the current user's home folder. Use `--root` to choose another folder and `--no-smb`, `--no-ftp`, `--no-upnp`, or `--no-http` to turn off individual services. It prints a randomly generated FTP/SMB password at startup unless `--password` is supplied.
+## Windows and Linux desktop app
 
-The desktop package is a console host; the Android app remains the touch interface.
+GitHub Actions builds self-contained **Windows x64** and **Linux x64** desktop packages with a graphical ShareNest launcher and the sharing host included.
 
-## Network notes
+1. Download the matching `sharenest-desktop-win-x64` or `sharenest-desktop-linux-x64` artifact and extract it.
+2. Launch `ShareNest.Desktop.Gui.exe` on Windows or `ShareNest.Desktop.Gui` on Linux.
+3. Choose the folder, review the username/password, and select **Start sharing**. The window displays host output and provides a **Stop sharing** control.
+4. Keep the GUI open while sharing. Use **Choose folder…** to change the directory.
 
-- The home screen searches the phone's active LAN and hotspot interfaces for a usable IPv4 address. The address clears when no usable local network is available.
+On Linux, mark the GUI executable as runnable if needed with `chmod +x ShareNest.Desktop.Gui`. The bundled `host/` folder must stay beside the GUI executable. The console host can still be run directly: `ShareNest.Desktop.exe --help` on Windows or `./ShareNest.Desktop --help` from the `host` folder on Linux. By default it shares `ShareNestShare` in the current user's home folder. Use `--root` to choose another folder and `--no-smb`, `--no-ftp`, `--no-upnp`, or `--no-http` to disable individual services.
+
+## Network and security notes
+
+- The Android home screen searches active LAN and hotspot interfaces for a usable IPv4 address. The address clears when no usable local network is available.
 - A hotspot or router can block traffic between devices. Guest-network isolation can prevent connections, and some hotspots block UPnP multicast discovery.
-- Keep SMB and FTP credentials private. HTTP and DLNA streams are not password-protected.
+- Keep SMB and FTP credentials private. HTTP and DLNA streams are not password-protected. The desktop host needs permission to access the selected folder and to listen on the network.
 
 ## Build
 
 The .NET Android app is in `dotnet/src/ShareNest`; the earlier Kotlin app remains under `app/`. The debug APK targets **arm64-v8a** to keep the download small; older 32-bit-only phones are not included.
 
-GitHub Actions builds the APK, runs LAN-address validation, FTP authentication/download and read-only HTTP smoke tests plus retained Kotlin build/unit tests, uploads the debug APK as `sharenest-debug-apk`, and reports its size against the 20 MiB target.
+GitHub Actions builds the Android APK, runs LAN-address validation, FTP authentication/download and read-only HTTP smoke tests plus retained Kotlin build/unit tests, and reports APK size against the 20 MiB target. It also publishes Windows and Linux desktop packages when a release tag is pushed.

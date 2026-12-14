@@ -28,7 +28,7 @@ namespace ShareNest
             string root = Path.GetFullPath(GetValue(args, "--root",
                 Path.Combine(userFolder, "ShareNestShare")));
             string username = GetValue(args, "--username", "sharenest");
-            string password = GetValue(args, "--password", Guid.NewGuid().ToString("N"));
+            string password = GetValue(args, "--password", Environment.GetEnvironmentVariable("SHARENEST_PASSWORD") ?? Guid.NewGuid().ToString("N"));
             int smbPort = 4450;
             if (!int.TryParse(GetValue(args, "--smb-port", "4450"), out smbPort)
                 || smbPort < 1024 || smbPort > 65535)
